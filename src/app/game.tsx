@@ -43,6 +43,10 @@ export function Game() {
   const [answer, setAnswer] = useState('');
   const [seconds, setSeconds] = useState(25);
   const [reset, setReset] = useState('');
+  const [archiveQuery, setArchiveQuery] = useState('');
+  const [archiveFilter, setArchiveFilter] = useState('all');
+  const [highContrast, setHighContrast] = useState(false);
+  const [textScale, setTextScale] = useState('normal');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reviewLast, setReviewLast] = useState(false);
@@ -134,6 +138,11 @@ export function Game() {
       }
     } catch { /* Use default preferences when storage is invalid. */ }
     if (savedCreature) queueMicrotask(() => setCreature(savedCreature));
+    const savedContrast = localStorage.getItem('abyssiq-contrast') === 'true';
+    const savedScale = localStorage.getItem('abyssiq-text') === 'large' ? 'large' : 'normal';
+    document.documentElement.dataset.contrast = String(savedContrast);
+    document.documentElement.dataset.text = savedScale;
+    queueMicrotask(() => { setHighContrast(savedContrast); setTextScale(savedScale); });
     if (localStorage.getItem('abyssiq-reduced') === 'true') queueMicrotask(() => setReduced(true));
     queueMicrotask(() => {
       void refreshProfile().then(() => active ? send({ action: 'resume', id: active }) : null)
@@ -218,6 +227,11 @@ export function Game() {
   }
 
   const latest = game?.results.at(-1);
+  const archive = profile?.archive.filter((day) => {
+    const complete = profile.days.includes(day);
+    const matchesStatus = archiveFilter === 'all' || complete === (archiveFilter === 'complete');
+    return matchesStatus && (day.includes(archiveQuery.trim()) || String(challengeNumber(day)).includes(archiveQuery.trim()));
+  });
   const score = game?.score ?? 0;
   const currentTitle = game?.pack ?? (game ? modes[game.mode as Mode] : '');
   const summary = game && `ABYSSIQ — ${currentTitle}${game.day ? ' #' + challengeNumber(game.day) : ''}\n\n🌊 ${score}/700\n${game.results.map((result) => TIERS[result.points].symbol).join(' ')}\n\nDepth: ${ZONES[zoneIndex(score)]}\n\nThink rarer. Dive deeper.`;
@@ -344,9 +358,21 @@ export function Game() {
         <button className="plain" onClick={menu}>← Menu</button>
         {page === 'expeditions' && <><h1>Expeditions</h1><p>Choose a category for a seven-question dive.</p>
           <div className="mode-list">{profile?.packs.map((pack) => <button key={pack} disabled={busy} onClick={() => play('expedition', pack)}>{pack} <span>↗</span></button>)}</div></>}
-        {page === 'archive' && <><h1>Dive Log</h1>{profile?.archive.length ? <ul>
-          {profile.archive.map((day) => <li key={day}><button disabled={busy} onClick={() => play('archive', undefined, day)}>#{challengeNumber(day)} · {day}</button></li>)}
-        </ul> : <p>No archived challenges yet.</p>}</>}
+        {page === 'archive' && <><h1>Dive Log</h1>
+          <label htmlFor="archive-search">Search by date or challenge number</label>
+          <input id="archive-search" value={archiveQuery} onChange={(event) => setArchiveQuery(event.target.value)} />
+          <label htmlFor="archive-status">Completion</label>
+          <select id="archive-status" value={archiveFilter} onChange={(event) => setArchiveFilter(event.target.value)}>
+            <option value="all">All challenges</option><option value="complete">Completed</option><option value="new">Uncompleted</option>
+          </select>
+          {archive?.length ? <ul>
+            {archive.map((day) => {
+              const result = profile?.history.find((item) => item.day === day && item.competitive);
+              return <li key={day}><button disabled={busy} onClick={() => play('archive', undefined, day)}>
+                #{challengeNumber(day)} · {day}{result ? ` · ${result.score} pts` : profile?.days.includes(day) ? ' · Completed' : ''}
+              </button></li>;
+            })}
+          </ul> : <p>No archived challenges match.</p>}</>}
         {page === 'stats' && <><h1>Your dives</h1>{profile && <>
           <dl className="stats">
             <div><dt>Completed</dt><dd>{profile.games}</dd></div><div><dt>Best score</dt><dd>{profile.best}</dd></div>
@@ -378,6 +404,17 @@ export function Game() {
           setReduced(event.target.checked);
           localStorage.setItem('abyssiq-reduced', String(event.target.checked));
         }} /> Reduce motion</label>
+          <label><input type="checkbox" checked={highContrast} onChange={(event) => {
+            setHighContrast(event.target.checked);
+            localStorage.setItem('abyssiq-contrast', String(event.target.checked));
+            document.documentElement.dataset.contrast = String(event.target.checked);
+          }} /> High contrast</label>
+          <label htmlFor="text-size">Text size</label>
+          <select id="text-size" value={textScale} onChange={(event) => {
+            setTextScale(event.target.value);
+            localStorage.setItem('abyssiq-text', event.target.value);
+            document.documentElement.dataset.text = event.target.value;
+          }}><option value="normal">Default</option><option value="large">Large</option></select>
           <label><input type="checkbox" checked={audio.muted} onChange={(event) => {
             prepareAudio(audioRef.current);
             updateAudio({ ...audio, muted: event.target.checked });
@@ -388,7 +425,11 @@ export function Game() {
               prepareAudio(audioRef.current);
               updateAudio({ ...audio, [setting]: Number(event.target.value) });
             }} />
-          </label>)}</>}
+          </label>)}
+          <details><summary>How to play</summary>
+            <p>Enter one valid answer before the timer expires. The most uncommon accepted answers take you deepest.</p>
+            <p>Surface earns 15 points, Drift 35, Twilight 60, Abyssal 85, and Uncharted 100. Press Enter to submit.</p>
+          </details></>}
       </section>}
     </main>
     <footer>ABYSSIQ <span>·</span> Curated rarity trivia</footer>

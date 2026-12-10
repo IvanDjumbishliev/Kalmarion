@@ -10,7 +10,7 @@
 - [x] Protected administration, versioned imports, score testing, answer reports, and daily scheduling.
 - [x] Desktop and mobile Chromium coverage, including two independent multiplayer sessions.
 - [ ] Expand the 59-question seed toward 500 and add the remaining named expedition packs. Some starter questions still need source links and explanatory facts.
-- [ ] Expand profile customization, cloud-synced cosmetics and preferences, calendar browsing and filtering, and additional accessibility and notification controls.
+- [ ] Expand profile customization, cloud-synced cosmetics and preferences, calendar view, and notification controls.
 - [ ] Add direct in-game friend invitations, a shared-score feed, and remaining multiplayer audio and character presentation.
 - [ ] Expand administrative moderation, expedition editing, and question reporting. Current reporting covers missing answers.
 - [ ] Verify a hosted production deployment across physical devices and under concurrent load. Multiplayer currently uses server-sent events and PostgreSQL rather than a WebSocket and Redis transport.

@@ -102,3 +102,10 @@ select { margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .2
 .rarity-chart { list-style: none; padding: 0; }
 .rarity-chart li { display: grid; grid-template-columns: 6rem 1fr 2rem; align-items: center; gap: .55rem; }
 .rarity-chart meter { width: 100%; }
+:root[data-contrast="true"] { --bg: #02040c; --panel: #050c1b; --edge: #7993a9; --muted: #d7edfc; }
+:root[data-text="large"] { font-size: 112.5%; }
+@media (max-width: 24rem) {
+  .bar, main, footer { width: calc(100% - 1.25rem); }
+  .bar nav { gap: .05rem; }
+  .bar .wordmark { font-size: 1rem; letter-spacing: .06em; }
+}

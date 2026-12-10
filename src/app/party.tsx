@@ -13,6 +13,7 @@ export function Party({ back }: { back: () => void }) {
   const [room, setRoom] = useState<RoomView>();
   const [watch, setWatch] = useState('');
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
 
@@ -76,7 +77,12 @@ export function Party({ back }: { back: () => void }) {
         </div>
       </form>}
       {room && <>
-        <p className="eyebrow">Room {room.code}</p>
+        <div className="buttons"><p className="eyebrow">Room {room.code}</p>
+          {room.phase === 'lobby' && <button className="plain" onClick={() => {
+            void Promise.resolve().then(() => navigator.clipboard.writeText(room.code))
+              .then(() => setNotice('Room code copied.')).catch(() => setNotice(`Share room code ${room.code}.`));
+          }}>Copy room code</button>}</div>
+        {notice && <p role="status">{notice}</p>}
         <ol className="party-roster">{room.players.map((player) => <li key={player.id}>
           <strong>{player.name}{player.you && ' (you)'}</strong>
           <span>{room.phase === 'lobby' ? (player.ready ? 'Ready' : 'Waiting') : `${player.lives} lives`}
