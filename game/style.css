@@ -1,11 +1,11 @@
 :root {
   color-scheme: dark;
   font: 16px/1.5 system-ui, sans-serif;
-  background: #172623;
-  color: #f5efdf;
-  --accent: #f2bf75;
-  --muted: #becac1;
-  --line: #56665d;
+  background: #09182e;
+  color: #eaf5fa;
+  --accent: #ffcb82;
+  --muted: #b6cddd;
+  --line: #395570;
 }
 
 * { box-sizing: border-box; }
@@ -33,14 +33,20 @@ footer {
   border-bottom: 1px solid var(--line);
 }
 
-.masthead strong { font: bold 1.5rem Georgia, serif; }
+.masthead strong { font-size: 1.5rem; }
 .masthead p, footer, .note { color: var(--muted); }
-main { margin-block: clamp(2rem, 9svh, 6rem) 2rem; }
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.62fr);
+  gap: 1rem;
+  align-items: start;
+  margin-block: clamp(2rem, 9svh, 6rem) 2rem;
+}
 
 .panel {
-  background: #21342d;
+  background: #112840;
   border: 1px solid var(--line);
-  padding: clamp(1.25rem, 6vw, 4rem);
+  padding: clamp(1.25rem, 4vw, 2.5rem);
   border-radius: 0.6rem;
 }
 
@@ -75,7 +81,7 @@ button {
 button:hover { background: #ffda9d; }
 button span { margin-left: 0.75rem; }
 button.secondary { background: transparent; color: var(--accent); }
-button.secondary:hover { background: #304337; }
+button.secondary:hover { background: #1b3852; }
 :focus-visible { outline: 2px solid #fff3da; outline-offset: 4px; }
 
 input {
@@ -83,7 +89,7 @@ input {
   width: 100%;
   margin: 0.35rem 0 1rem;
   border: 1px solid #84968a;
-  background: #172623;
+  background: #09182e;
   color: inherit;
   padding: 0.7rem;
 }
@@ -99,32 +105,9 @@ progress { width: 100%; height: 0.45rem; accent-color: var(--accent); }
 #results p { margin: 0.25rem 0 0; overflow-wrap: anywhere; }
 footer { margin-bottom: 2rem; font-size: 0.85rem; }
 
-:root {
-  background: #09182e;
-  color: #eaf5fa;
-  --accent: #ffcb82;
-  --muted: #b6cddd;
-  --line: #395570;
-}
-
 .masthead strong, .eyebrow, #timer, #depth {
   font-family: ui-monospace, monospace;
 }
-
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.62fr);
-  gap: 1rem;
-  align-items: start;
-}
-
-.panel {
-  background: #112840;
-  padding: clamp(1.25rem, 4vw, 2.5rem);
-}
-
-input { background: #09182e; }
-button.secondary:hover { background: #1b3852; }
 
 .dive {
   background: #0d2038;
