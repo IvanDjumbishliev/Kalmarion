@@ -166,3 +166,12 @@ model AdminAuditLog {
   target    String
   createdAt DateTime @default(now())
 }
+
+model RateBucket {
+  key     String
+  window  DateTime
+  count   Int      @default(1)
+
+  @@id([key, window])
+  @@index([window])
+}

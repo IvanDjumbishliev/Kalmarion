@@ -1,4 +1,6 @@
 import { readPlayerId } from '../../../../lib/player';
+import { DiveError } from '../../../../lib/dives';
+import { logError } from '../../../../lib/logging';
 import { pressure } from '../../../../lib/pressure';
 
 export const dynamic = 'force-dynamic';
@@ -16,21 +18,28 @@ export async function GET(request: Request) {
     start(controller) {
       let loading = false;
       let previous = '';
+      let lastSent = 0;
       const update = async () => {
-        if (closed || loading) return;
+        if (closed || loading || (controller.desiredSize ?? 0) <= 0) return;
         loading = true;
         try {
           const state = JSON.stringify(await pressure(player, { action: 'heartbeat', code }));
           if (!closed && state !== previous) {
             controller.enqueue(encoder.encode(`data: ${state}\n\n`));
             previous = state;
-          } else if (!closed) {
+            lastSent = Date.now();
+          } else if (!closed && Date.now() - lastSent >= 15_000) {
             controller.enqueue(encoder.encode(': heartbeat\n\n'));
+            lastSent = Date.now();
           }
-        } catch {
+        } catch (error) {
           if (!closed) {
             stop();
-            controller.enqueue(encoder.encode('event: unavailable\ndata: Room unavailable\n\n'));
+            if (error instanceof DiveError && [403, 404].includes(error.status)) {
+              controller.enqueue(encoder.encode('event: unavailable\ndata: Room unavailable\n\n'));
+            } else {
+              logError('pressure.stream_interrupted', error);
+            }
             controller.close();
           }
         } finally { loading = false; }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sameSite } from '../../../lib/auth';
+import { logError } from '../../../lib/logging';
 import { DiveError, startDive, updateDive } from '../../../lib/dives';
 import { playerId } from '../../../lib/player';
 
@@ -25,7 +26,7 @@ export async function POST(request: Request) {
     return Response.json(state);
   } catch (error) {
     if (error instanceof DiveError) return Response.json({ error: error.message }, { status: error.status });
-    console.error(error);
+    logError('dive.action_failed', error);
     return Response.json({ error: 'The dive could not be updated. Try again.' }, { status: 503 });
   }
 }

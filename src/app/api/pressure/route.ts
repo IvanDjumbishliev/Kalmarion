@@ -1,5 +1,7 @@
 import { z } from 'zod';
-import { allowAttempt, sameSite } from '../../../lib/auth';
+import { sameSite } from '../../../lib/auth';
+import { allowAttempt } from '../../../lib/rate-limit';
+import { logError } from '../../../lib/logging';
 import { DiveError } from '../../../lib/dives';
 import { playerId } from '../../../lib/player';
 import { pressure } from '../../../lib/pressure';
@@ -19,13 +21,13 @@ export async function POST(request: Request) {
   if (!result.success) return Response.json({ error: 'Check the room code or display name.' }, { status: 400 });
   try {
     const player = await playerId();
-    if (result.data.action === 'answer' && !allowAttempt('pressure:' + player, 50)) {
+    if (result.data.action === 'answer' && !await allowAttempt('pressure:' + player, 60)) {
       return Response.json({ error: 'Too many answers submitted. Try again shortly.' }, { status: 429 });
     }
     return Response.json(await pressure(player, result.data));
   } catch (error) {
     if (error instanceof DiveError) return Response.json({ error: error.message }, { status: error.status });
-    console.error(error);
+    logError('pressure.action_failed', error);
     return Response.json({ error: 'Pressure Party is unavailable.' }, { status: 503 });
   }
 }

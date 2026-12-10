@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { allowAttempt, credentials, sameSite, signedInProfile } from '../../../lib/auth';
+import { credentials, sameSite, signedInProfile } from '../../../lib/auth';
+import { allowAttempt, requestAddress } from '../../../lib/rate-limit';
 import { db } from '../../../lib/db';
 import { makePassword, verifyPassword } from '../../../lib/password';
 import { guestId } from '../../../lib/player';
@@ -14,7 +15,7 @@ export async function POST(request: Request) {
   const result = credentials.extend({ migrate: z.boolean() }).safeParse(await request.json().catch(() => null));
   if (!result.success) return Response.json({ error: 'Use a username of 3–24 letters, numbers or underscores and a password of at least 12 characters.' }, { status: 400 });
   const username = result.data.username.toLowerCase();
-  if (!allowAttempt('register:' + request.headers.get('x-real-ip'))) {
+  if (!await allowAttempt('register:' + requestAddress(request.headers), 30)) {
     return Response.json({ error: 'Try again in a minute.' }, { status: 429 });
   }
   const guest = result.data.migrate ? await guestId() : null;
@@ -37,7 +38,7 @@ export async function DELETE(request: Request) {
   if (!sameSite(request)) return Response.json({ error: 'Forbidden.' }, { status: 403 });
   const profile = await signedInProfile();
   const result = z.object({ password: z.string().min(12).max(128) }).safeParse(await request.json().catch(() => null));
-  if (!profile || !result.success || !allowAttempt('delete:' + profile.id) ||
+  if (!profile || !result.success || !await allowAttempt('delete:' + profile.id) ||
     !await verifyPassword(result.data.password, profile.passwordHash)) {
     return Response.json({ error: 'Could not verify your password.' }, { status: 403 });
   }

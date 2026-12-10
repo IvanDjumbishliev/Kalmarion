@@ -2,6 +2,7 @@ import { getServerSession, type DefaultSession, type NextAuthOptions } from 'nex
 import Credentials from 'next-auth/providers/credentials';
 import { z } from 'zod';
 import { db } from './db';
+import { allowAttempt, requestAddress } from './rate-limit';
 import { verifyPassword } from './password';
 
 declare module 'next-auth' {
@@ -15,21 +16,6 @@ export const credentials = z.object({
   password: z.string().min(12).max(128),
 });
 
-const attempts = new Map<string, { count: number; until: number }>();
-export function allowAttempt(key: string, limit = 8) {
-  const now = Date.now();
-  if (attempts.size > 2000) {
-    for (const [id, counter] of attempts) if (counter.until < now) attempts.delete(id);
-    if (attempts.size > 2000) return false;
-  }
-  let counter = attempts.get(key);
-  if (!counter || counter.until <= now) {
-    counter = { count: 0, until: now + 60_000 };
-    attempts.set(key, counter);
-  }
-  return ++counter.count <= limit;
-}
-
 export const authOptions: NextAuthOptions = {
   session: { strategy: 'jwt' },
   callbacks: {
@@ -41,11 +27,12 @@ export const authOptions: NextAuthOptions = {
   providers: [Credentials({
     name: 'AbyssIQ',
     credentials: { username: { label: 'Username', type: 'text' }, password: { label: 'Password', type: 'password' } },
-    async authorize(input) {
+    async authorize(input, request) {
       const result = credentials.safeParse(input);
       if (!result.success) return null;
       const username = result.data.username.toLowerCase();
-      if (!allowAttempt('login:' + username)) return null;
+      if (!await allowAttempt('login-source:' + requestAddress(request.headers ?? {}), 100) ||
+        !await allowAttempt('login:' + username)) return null;
       const profile = await db.userProfile.findUnique({ where: { username } });
       const digest = profile?.passwordHash ?? `${'0'.repeat(32)}:${'0'.repeat(128)}`;
       if (!(await verifyPassword(result.data.password, digest)) || !profile) return null;
