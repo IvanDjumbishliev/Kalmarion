@@ -2,6 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { db } from './db';
 import { expeditions } from './expeditions';
+import { selectQuestions } from './question-selection';
 import { matchAnswer, ROUND_COUNT, ROUND_DURATION, utcDay, type Points } from './scoring';
 
 export class DiveError extends Error {
@@ -45,7 +46,7 @@ export function publicDive(dive: LoadedDive, now = Date.now()) {
 export type DiveView = ReturnType<typeof publicDive>;
 export type Mode = 'endless' | 'daily' | 'archive' | 'expedition';
 
-async function dailyQuestions(day: string) {
+export async function dailyQuestions(day: string) {
   const existing = await db.daily.findUnique({
     where: { day }, include: { questions: { orderBy: { position: 'asc' } } },
   });
@@ -53,7 +54,7 @@ async function dailyQuestions(day: string) {
   const bank = await latestQuestions();
   const rank = (id: string) => createHash('sha256').update(day + id).digest('hex');
   bank.sort((a, b) => rank(a.questionId).localeCompare(rank(b.questionId)));
-  const selected = bank.slice(0, ROUND_COUNT);
+  const selected = selectQuestions(bank, new Map(), ROUND_COUNT, () => 0);
   if (selected.length !== ROUND_COUNT) throw new DiveError('The daily question bank is unavailable.', 503);
   const daily = await db.daily.upsert({
     where: { day }, update: {},
@@ -74,7 +75,7 @@ async function latestQuestions(filter?: Prisma.QuestionWhereInput) {
     where: { published: true, ...filter },
     include: { versions: { orderBy: { revision: 'desc' }, take: 1, select: { id: true, questionId: true } } },
   });
-  return questions.flatMap(({ category, versions }) => versions.map((version) => ({ ...version, category })));
+  return questions.flatMap(({ category, subcategory, versions }) => versions.map((version) => ({ ...version, category, subcategory })));
 }
 
 export async function startDive(player: string, mode: Mode, pack?: string, date?: string) {
@@ -90,38 +91,51 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
   let versions: string[];
   if (day) versions = await dailyQuestions(day);
   else {
-    const [bank, recent] = await Promise.all([
+    const [bank, recent, daily] = await Promise.all([
       latestQuestions(filter),
-      db.round.findMany({
-        where: { dive: { playerId: player }, deadline: { not: null } },
-        orderBy: { deadline: 'desc' }, take: 14, select: { version: { select: { questionId: true } } },
-      }),
+      db.$queryRaw<{ questionId: string; exposed: Date }[]>`
+        SELECT v."questionId", MAX(r.deadline) AS exposed
+        FROM "Round" r JOIN "Dive" d ON d.id = r."diveId"
+        JOIN "QuestionVersion" v ON v.id = r."versionId"
+        WHERE d."playerId" = ${player} AND r.deadline IS NOT NULL
+        GROUP BY v."questionId"
+      `,
+      dailyQuestions(today),
     ]);
-    const seen = new Set(recent.map(({ version }) => version.questionId));
-    const shuffled = bank.map((question) => ({ question, random: randomInt(2 ** 31) }))
-      .sort((a, b) => Number(seen.has(a.question.questionId)) - Number(seen.has(b.question.questionId)) || a.random - b.random);
-    const usedCategories = new Set<string>();
-    const distinct = shuffled.filter(({ question }) => {
-      if (seen.has(question.questionId) || usedCategories.has(question.category)) return false;
-      usedCategories.add(question.category);
-      return true;
+    const reserved = await db.questionVersion.findMany({
+      where: { id: { in: daily } }, select: { questionId: true },
     });
-    const first = new Set(distinct);
-    versions = [...distinct, ...shuffled.filter((entry) => !first.has(entry))]
-      .slice(0, ROUND_COUNT).map(({ question }) => question.id);
+    const blocked = new Set(reserved.map(({ questionId }) => questionId));
+    versions = selectQuestions(bank.filter(({ questionId }) => !blocked.has(questionId)),
+      new Map(recent.map(({ questionId, exposed }) => [questionId, exposed.getTime()])),
+      ROUND_COUNT, () => randomInt(2 ** 31)).map(({ id }) => id);
     if (versions.length !== ROUND_COUNT) throw new DiveError('This expedition needs more published questions.', 409);
   }
   const now = Date.now();
-  const dive = await db.dive.create({
-    data: {
-      playerId: player, mode, day, pack: mode === 'expedition' ? pack : undefined,
-      rounds: { create: versions.map((versionId, position) => ({
-        versionId, position, deadline: position === 0 ? new Date(now + ROUND_DURATION) : undefined,
-      })) },
-    },
-    include,
+  const dive = await db.$transaction(async (tx) => {
+    if (mode === 'daily') {
+      await tx.$queryRaw`SELECT id FROM "Player" WHERE id = ${player} FOR UPDATE`;
+      const first = await tx.dive.findFirst({
+        where: { playerId: player, mode: 'daily', day },
+        orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], include,
+      });
+      if (first && !first.completedAt) return first;
+    }
+    return tx.dive.create({
+      data: {
+        playerId: player, mode, day, pack: mode === 'expedition' ? pack : undefined,
+        rounds: { create: versions.map((versionId, position) => ({
+          versionId, position, deadline: position === 0 ? new Date(now + ROUND_DURATION) : undefined,
+        })) },
+      },
+      include,
+    });
   });
-  return publicDive(dive, now);
+  const state = publicDive(dive, now);
+  if (state.active && state.active.deadline <= now) {
+    return updateDive(player, { action: 'resume', id: dive.id }, now);
+  }
+  return state;
 }
 
 type Action =
@@ -135,6 +149,15 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     `;
     if (!owned) throw new DiveError('Dive not found.', 404);
     const dive = await tx.dive.findUniqueOrThrow({ where: { id: owned.id }, include });
+    if (dive.mode === 'daily' && !dive.completedAt) {
+      const first = await tx.dive.findFirst({
+        where: { playerId: player, mode: 'daily', day: dive.day },
+        orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], select: { id: true, completedAt: true },
+      });
+      if (first && first.id !== dive.id && !first.completedAt) {
+        throw new DiveError('Finish your first daily dive before practicing.', 409);
+      }
+    }
     const round = dive.rounds.find((item) => item.deadline && item.points === null);
     const reload = async () => publicDive(await tx.dive.findUniqueOrThrow({ where: { id: dive.id }, include }));
     if (command.action === 'report') {
