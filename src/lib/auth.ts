@@ -1,8 +1,14 @@
-import { getServerSession, type NextAuthOptions } from 'next-auth';
+import { getServerSession, type DefaultSession, type NextAuthOptions } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 import { z } from 'zod';
 import { db } from './db';
 import { verifyPassword } from './password';
+
+declare module 'next-auth' {
+  interface Session {
+    user?: DefaultSession['user'] & { id?: string };
+  }
+}
 
 export const credentials = z.object({
   username: z.string().trim().min(3).max(24).regex(/^[A-Za-z0-9_]+$/),
@@ -26,6 +32,12 @@ export function allowAttempt(key: string, limit = 8) {
 
 export const authOptions: NextAuthOptions = {
   session: { strategy: 'jwt' },
+  callbacks: {
+    session({ session, token }) {
+      if (session.user) session.user.id = token.sub;
+      return session;
+    },
+  },
   providers: [Credentials({
     name: 'AbyssIQ',
     credentials: { username: { label: 'Username', type: 'text' }, password: { label: 'Password', type: 'password' } },
@@ -44,8 +56,8 @@ export const authOptions: NextAuthOptions = {
 
 export async function signedInProfile() {
   const session = await getServerSession(authOptions);
-  return session?.user?.name
-    ? db.userProfile.findUnique({ where: { username: session.user.name } })
+  return session?.user?.id
+    ? db.userProfile.findUnique({ where: { id: session.user.id } })
     : null;
 }
 

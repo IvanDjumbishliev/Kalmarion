@@ -60,6 +60,17 @@ export function Account({ back }: { back: () => void }) {
         void signOut({ callbackUrl: '/' });
       }}>Sign out</button>
       {profile.admin && <button onClick={() => setAdmin(true)}>Administration</button>}
+      <button onClick={() => {
+        void fetch('/api/account/export').then(async (response) => {
+          if (!response.ok) throw new Error('Data export is unavailable.');
+          const url = URL.createObjectURL(await response.blob());
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'abyssiq-account.json';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        }).catch((reason: Error) => setError(reason.message));
+      }}>Export data</button>
       <button onClick={() => setRemove(true)}>Delete account</button>
     </div>}
     {(profile === null || remove) && <form onSubmit={submit}>
