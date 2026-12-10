@@ -1,6 +1,5 @@
 'use client';
 
-import { motion, useReducedMotion } from 'motion/react';
 import { zoneIndex, ZONES, TIERS, type Points } from '../lib/scoring';
 import { PixelCreature } from './pixel-creature';
 
@@ -10,10 +9,8 @@ export function Ocean({ score, points = 0, hero = false, reduced = false, creatu
   score: number; points?: Points; hero?: boolean; reduced?: boolean; creature?: string;
 }) {
   const zone = zoneIndex(score);
-  const preference = useReducedMotion();
-  const quiet = reduced || preference;
 
-  return <div className={`ocean ${hero ? 'hero-ocean' : ''}`} data-zone={zone} data-points={points} data-reduced={quiet ? "true" : undefined} style={{ backgroundColor: water[zone] }}>
+  return <div className={`ocean ${hero ? 'hero-ocean' : ''}`} data-zone={zone} data-points={points} data-reduced={reduced ? "true" : undefined} style={{ backgroundColor: water[zone] }}>
     <div className="rays" aria-hidden="true" />
     <div className="shelf" aria-hidden="true" />
     <svg className="seabed" viewBox="0 0 320 90" preserveAspectRatio="xMidYMax slice" shapeRendering="crispEdges" aria-hidden="true">
@@ -25,12 +22,11 @@ export function Ocean({ score, points = 0, hero = false, reduced = false, creatu
       style={{ left: `${8 + bubble * 13}%`, animationDelay: `-${bubble * 1.77}s`, width: 3 + bubble % 4, opacity: 0.3 + zone * 0.045 }}
       aria-hidden="true" />)}
     <div className="shoal" aria-hidden="true" data-zone={zone}><i /><i /><i /></div>
-    <motion.div className="pip-position" animate={{ top: `${hero ? 45 : 12 + 73 * score / 700}%` }}
-      transition={{ duration: quiet ? 0 : 0.85, ease: 'easeOut' }}>
+    <div className="pip-position" style={{ top: `${hero ? 45 : 12 + 73 * score / 700}%` }}>
       <div className="creature-light" style={{ '--glow': points ? TIERS[points].color : '#48d9f5' } as React.CSSProperties}>
         <PixelCreature name={creature} className="pip" />
       </div>
-    </motion.div>
+    </div>
     <div className="ocean-label"><span>{ZONES[zone]}</span><strong>{(score * 10).toLocaleString('en')} m</strong></div>
   </div>;
 }

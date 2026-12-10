@@ -156,3 +156,14 @@ select { margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .2
 .character-list svg { width: 3rem; }
 .character-list p { font-size: .85rem; color: var(--muted); }
 .ocean[data-reduced="true"] .pip { animation: none; }
+.pip-position { transition: top .85s cubic-bezier(.16,.76,.35,1); }
+.ocean[data-reduced="true"] .pip-position { transition: none; }
+.game-panel progress { appearance: none; display: block; border: 0; border-radius: 2px; overflow: hidden; background: #19374b; }
+.game-panel progress::-webkit-progress-bar { background: #19374b; }
+.game-panel progress::-webkit-progress-value { background: var(--cyan); }
+.game-panel progress::-moz-progress-bar { background: var(--cyan); }
+.privacy-control { margin-block: 1rem; }
+@media (max-width: 43rem) {
+  .character-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
+  .character-list button { width: 100%; padding-inline: .3rem; }
+}
