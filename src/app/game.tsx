@@ -280,6 +280,7 @@ export function Game() {
   }
 
   const latest = game?.results.at(-1);
+  const bestResult = game?.completed ? [...game.results].sort((a, b) => b.points - a.points)[0] : undefined;
   const archive = profile?.archive.filter((day) => {
     const complete = profile.days.includes(day);
     const matchesStatus = archiveFilter === 'all' || complete === (archiveFilter === 'complete');
@@ -342,7 +343,7 @@ export function Game() {
         </div>
       </section>}
       {page === 'game' && game && <>
-        <div className="dive-hud">
+        <div className="dive-hud" aria-label="Mode and total score">
           <span>{currentTitle}</span>
           <strong>{descending && sequence ? sequence.from / metresPerPoint : score} <small>/ 700</small></strong>
         </div>
@@ -380,7 +381,8 @@ export function Game() {
               <h1 className="report-depth" data-testid="report-depth">{metres.format(score * metresPerPoint)} <small>m</small></h1>
               <p className="report-score">{score} / 700 points {personalBest && <strong>· Personal best</strong>}</p>
               <p>{oceanZone(score * metresPerPoint)} · {game.results.filter((result) => result.points).length} correct · {game.results.filter((result) => !result.points).length} incorrect</p>
-              <p>Average rarity score {Math.round(score / 7)} pts · Best answer {Math.max(...game.results.map((result) => result.points))} pts</p>
+              <p>Average rarity score {Math.round(score / 7)} pts</p>
+              {bestResult && bestResult.points > 0 && <p>Best answer <strong>{bestResult.canonical ?? bestResult.submitted}</strong> · {bestResult.points} pts</p>}
               {game.competitive && profile?.percentile != null && <p>Scored above {profile.percentile}% of today’s other ranked divers.</p>}
               <div className="symbols" aria-label="Rarity breakdown">{game.results.map((result) => <span key={result.id} aria-label={rarityFor(result.points, result.scoringVersion).name}>{rarityFor(result.points, result.scoringVersion).symbol}</span>)}</div>
               <div className="buttons">

@@ -146,8 +146,10 @@ export function OceanWorld({ depth, descent, reduced, instruments }: {
     let frame = 0;
     let last = -Infinity;
     let drawn = -1;
+    let ratio = .49;
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const resize = () => {
+      ratio = Number.parseFloat(getComputedStyle(world).getPropertyValue('--world-anchor')) / 100 || .49;
       element.width = Math.ceil(world.clientWidth / pixel);
       element.height = Math.ceil(world.clientHeight / pixel);
       drawn = -1;
@@ -161,8 +163,7 @@ export function OceanWorld({ depth, descent, reduced, instruments }: {
         const quiet = local || media.matches;
         const current = quiet || !active ? target : depthAt(active, now);
         const integer = Math.round(current);
-        if (!quiet || integer !== drawn || reading.current?.textContent !== metres.format(integer) + ' m') {
-          const ratio = world.clientWidth < 740 ? .29 : .49;
+        if (!quiet || integer !== drawn || (reading.current && reading.current.textContent !== metres.format(integer) + ' m')) {
           world.style.setProperty('--camera-travel', `${current * travel}px`);
           drawWorld(ctx, element.width, element.height, current, quiet ? 0 : now, element.height * ratio);
           if (reading.current) reading.current.textContent = metres.format(integer) + ' m';
