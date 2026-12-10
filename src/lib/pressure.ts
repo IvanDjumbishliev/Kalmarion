@@ -143,6 +143,19 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
     let member = state.players.find(({ id }) => id === player);
     if (!member && command.action === 'join') {
       if (state.phase !== 'lobby' || state.players.length >= 12) throw new DiveError('This room is unavailable to new players.', 409);
+      const identities = await tx.userProfile.findMany({
+        where: { playerId: { in: [player, ...state.players.map(({ id }) => id)] } },
+        select: { id: true, playerId: true },
+      });
+      const signedIn = identities.find(({ playerId }) => playerId === player);
+      if (signedIn) {
+        const occupants = identities.filter(({ id }) => id !== signedIn.id).map(({ id }) => id);
+        const blocked = await tx.friendBlock.findFirst({ where: { OR: [
+          { ownerId: signedIn.id, targetId: { in: occupants } },
+          { targetId: signedIn.id, ownerId: { in: occupants } },
+        ] } });
+        if (blocked) throw new DiveError('This room is unavailable to new players.', 409);
+      }
       member = participant(player, command.name, now, diver?.character);
       state.players.push(member);
     }
