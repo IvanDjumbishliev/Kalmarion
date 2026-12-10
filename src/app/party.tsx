@@ -1,0 +1,114 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Ocean } from './ocean';
+import type { RoomView } from '../lib/pressure';
+
+const roomKey = 'abyssiq-pressure-room';
+
+export function Party({ back }: { back: () => void }) {
+  const [code, setCode] = useState('');
+  const [name, setName] = useState('');
+  const [answer, setAnswer] = useState('');
+  const [room, setRoom] = useState<RoomView>();
+  const [watch, setWatch] = useState('');
+  const [error, setError] = useState('');
+  const [pending, setPending] = useState(false);
+  const sending = useRef(false);
+
+  useEffect(() => {
+    const saved = sessionStorage.getItem(roomKey);
+    if (saved) queueMicrotask(() => setWatch(saved));
+  }, []);
+
+  useEffect(() => {
+    if (!watch) return;
+    const stream = new EventSource('/api/pressure/stream?code=' + watch);
+    stream.onmessage = (event) => {
+      setRoom(JSON.parse(event.data) as RoomView);
+    };
+    stream.addEventListener('unavailable', () => {
+      sessionStorage.removeItem(roomKey);
+      stream.close();
+      setWatch('');
+      setRoom(undefined);
+      setError('That room is no longer available.');
+    });
+    return () => stream.close();
+  }, [watch]);
+
+  async function send(action: string) {
+    if (sending.current) return;
+    sending.current = true;
+    setPending(true);
+    setError('');
+    try {
+      const result = await fetch('/api/pressure', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action, code: room?.code ?? code, name, answer }),
+      });
+      const data = await result.json();
+      if (!result.ok) throw new Error(data.error);
+      setRoom(data);
+      setWatch(data.code);
+      sessionStorage.setItem(roomKey, data.code);
+      if (action === 'answer') setAnswer('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Connection lost.');
+    } finally { sending.current = false; setPending(false); }
+  }
+
+  return <section className="game-grid">
+    <div className="game-panel">
+      <button className="plain" onClick={back}>← Menu</button>
+      <h1>Pressure Party</h1>
+      {error && <p className="error" role="alert">{error}</p>}
+      {!room && watch && <p role="status">Reconnecting to your room…</p>}
+      {!room && !watch && <form onSubmit={(event) => { event.preventDefault(); void send('join'); }}>
+        <p>Pass the pressure with a correct answer. The countdown is hidden.</p>
+        <label htmlFor="party-name">Display name</label>
+        <input id="party-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={24} required />
+        <label htmlFor="party-code">Room code</label>
+        <input id="party-code" value={code} onChange={(event) => setCode(event.target.value.toUpperCase())} maxLength={6} />
+        <div className="buttons">
+          <button type="button" className="primary" disabled={!name.trim() || pending} onClick={() => void send('create')}>Create room</button>
+          <button disabled={!name.trim() || code.length !== 6 || pending}>Join room</button>
+        </div>
+      </form>}
+      {room && <>
+        <p className="eyebrow">Room {room.code}</p>
+        <ol className="party-roster">{room.players.map((player) => <li key={player.id}>
+          <strong>{player.name}{player.you && ' (you)'}</strong>
+          <span>{room.phase === 'lobby' ? (player.ready ? 'Ready' : 'Waiting') : `${player.lives} lives`}
+          {!player.online ? ' · Offline' : ''}{player.holding && ' · Holding pressure'}{player.winner && ' · Winner'}</span>
+        </li>)}</ol>
+        {room.phase === 'lobby' && <div className="buttons">
+          <button onClick={() => void send('ready')} disabled={pending}>
+            {room.players.find(({ you }) => you)?.ready ? 'Unready' : 'Ready'}
+          </button>
+          {room.host && <button className="primary" onClick={() => void send('start')} disabled={pending}>Start match</button>}
+        </div>}
+        {room.phase === 'match' && <>
+          <h2>{room.prompt}</h2>
+          <p role="status">{room.event || (room.yourTurn ? 'Your turn.' : 'Waiting for an answer.')}</p>
+          {room.used.length > 0 && <p>Already used: {room.used.join(', ')}</p>}
+          {room.yourTurn && <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send('answer'); }}>
+            <label htmlFor="party-answer">Your answer</label>
+            <input id="party-answer" value={answer} maxLength={160} onChange={(event) => setAnswer(event.target.value)} required />
+            <button className="primary" disabled={!answer.trim() || pending}>Pass the pressure</button>
+          </form>}
+        </>}
+        {room.phase === 'finished' && <>
+          <p role="status">{room.event}</p>
+          {room.host && <button className="primary" onClick={() => void send('rematch')} disabled={pending}>Rematch</button>}
+        </>}
+        {room.phase !== 'match' && <button className="plain" onClick={() => {
+          sessionStorage.removeItem(roomKey);
+          setRoom(undefined);
+          setWatch('');
+        }}>Leave room</button>}
+      </>}
+    </div>
+    <Ocean score={room?.phase === 'match' ? 350 : 100} />
+  </section>;
+}

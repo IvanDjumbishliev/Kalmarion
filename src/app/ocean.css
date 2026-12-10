@@ -83,3 +83,6 @@ footer span { color: var(--cyan); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
+.party-roster { padding: 0; list-style: none; }
+.party-roster li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; border-bottom: 1px solid var(--edge); padding-block: .4rem; }
+.party-roster span { color: var(--muted); }

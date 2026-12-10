@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
+import { Party } from './party';
 import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
 import type { DiveView, Mode } from '../lib/dives';
 
@@ -181,6 +182,7 @@ export function Game() {
           </div>
         </section>
         <nav className="mode-list" aria-label="Explore AbyssIQ">
+          <button onClick={() => setPage('pressure')}>Pressure Party <span>↗</span></button>
           <button onClick={() => setPage('expeditions')}>Expeditions <span>↗</span></button>
           <button onClick={() => setPage('archive')}>Dive Log <span>↗</span></button>
           <button onClick={() => setPage('leaderboard')}>Daily Leaderboard <span>↗</span></button>
@@ -245,7 +247,8 @@ export function Game() {
           <Ocean score={score} points={latest?.points} reduced={reduced} />
         </div>
       </>}
-      {page !== 'menu' && page !== 'game' && <section className="game-panel secondary-page">
+      {page === 'pressure' && <Party back={menu} />}
+      {page !== 'menu' && page !== 'game' && page !== 'pressure' && <section className="game-panel secondary-page">
         <button className="plain" onClick={menu}>← Menu</button>
         {page === 'expeditions' && <><h1>Expeditions</h1><p>Choose a category for a seven-question dive.</p>
           <div className="mode-list">{profile?.packs.map((pack) => <button key={pack} disabled={busy} onClick={() => play('expedition', pack)}>{pack} <span>↗</span></button>)}</div></>}
