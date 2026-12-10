@@ -35,3 +35,15 @@ Phase 2 audit. Section numbers refer to the original master specification. Brows
 | 36. Tests | Partially implemented | 11 unit tests and 30 desktop/mobile browser and API runs pass, including the full suite against a production build. See individual feature rows for coverage gaps. |
 | 37–39. Execution/done | Partially implemented | Local production build, PostgreSQL backup/restore, Docker Compose installation, health checks, and live room smoke test pass. |
 | Hosted or physical-device checks | Blocked by external infrastructure | No authorized production host or secondary physical device. Browser-context verification does not establish real-device deployment. |
+
+## Phase 3
+
+- [x] Full-viewport original ocean, mascot, title, accessible drawer, active dive, and report.
+- [x] Server-authoritative seven-tier scoring with historical snapshots retained.
+- [x] Answer label follows an animated world-depth camera. Timer and score survive navigation and reload.
+- [x] Distinct rarity effects, sound cues, and reduced-motion behavior.
+- [x] Browser screenshot review and overflow checks at the six requested dimensions. Shortened viewport checks cover keyboard-sized space in Chromium.
+- [x] All 654 questions, 9,065 canonical answers, and 13 expedition pools verified after the scoring migration.
+- [ ] Physical mobile keyboard behavior and hosted multiplayer are outside the local Chromium evidence.
+
+See the [visual review and capture instructions](phase-3-visual-review.md).

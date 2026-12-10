@@ -47,7 +47,7 @@ export function DiveInstructions() {
     <dialog className="dive-instructions" ref={instructions} aria-labelledby="instructions-title">
       <h2 id="instructions-title">How to play</h2>
       <p>Find an unusual correct answer to each of seven questions. You have 25 seconds per question.</p>
-      <p>Each point takes you ten metres deeper. An Uncharted answer earns a full kilometre.</p>
+      <p>Each point takes you ten metres deeper. Surface earns 10 points, Overthought 15, Drift 30, Twilight 60, Abyssal 85, and Uncharted 100.</p>
       <form method="dialog"><button className="primary">Ready to dive</button></form>
     </dialog>
   </>;

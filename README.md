@@ -2,7 +2,7 @@
 
 **Think rarer. Dive deeper.**
 
-A free underwater trivia game with seven free-text questions per dive. Each prompt gives you 25 seconds to find an uncommon correct answer. The server awards 0, 15, 35, 60, 85, or 100 points and takes your diver ten metres deeper for each point earned. Guests can start immediately and replay without limits.
+A free underwater trivia game with seven free-text questions per dive. Each prompt gives you 25 seconds to find an uncommon correct answer. The server awards 0, 10, 15, 30, 60, 85, or 100 points and takes your diver ten metres deeper for each point earned. Guests can start immediately and replay without limits.
 
 ## Local setup
 
@@ -57,9 +57,9 @@ Imports accept a JSON array with up to 100 questions per batch. CSV has the same
     "published": false,
     "sources": ["https://ask.un.org/faq/14463"],
     "answers": [
-      { "canonical": "English", "aliases": [], "points": 15 },
+      { "canonical": "English", "aliases": [], "points": 10 },
       { "canonical": "French", "aliases": ["Français"], "points": 15 },
-      { "canonical": "Spanish", "aliases": ["Español"], "points": 35 },
+      { "canonical": "Spanish", "aliases": ["Español"], "points": 30 },
       { "canonical": "Chinese", "aliases": ["Mandarin"], "points": 60 },
       { "canonical": "Arabic", "aliases": [], "points": 85 },
       { "canonical": "Russian", "aliases": [], "points": 100 }

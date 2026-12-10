@@ -16,13 +16,27 @@ async function destination(page: Page, name: string) {
 }
 
 const tierOrder = [10, 15, 30, 60, 85, 100, 0] as const;
-const fixtures = new Map<number, { versionId: string; canonical: string }>();
-async function prepare(page: Page, order: readonly CurrentPoints[]) {
+const showcase = [
+  ['original-4', 'Earth', 10], ['original-16', 'Ceres', 15], ['original-8', 'Michigan', 30],
+  ['original-17', 'Russia', 60], ['original-1', 'Holmium', 85], ['un-languages', 'Arabic', 100],
+  ['original-10', 'Unrecognized test entry', 0],
+] as const;
+const perfect = [
+  ['original-6', 'Andorra', 100], ['original-10', 'Anni-Frid', 100], ['original-11', 'New Mexico', 100],
+  ['original-13', 'Callisto', 100], ['original-16', 'Haumea', 100], ['original-2', 'Sagittarius', 100],
+  ['noble-gases', 'Radon', 100],
+] as const;
+
+async function prepare(page: Page, order: readonly (readonly [string, string, CurrentPoints])[]) {
   const id = await page.evaluate(() => localStorage.getItem('abyssiq-active'));
   const slots = await db.round.findMany({ where: { diveId: id! }, orderBy: { position: 'asc' } });
   if (slots.length !== 7) throw new Error('The browser and screenshot runner must use the same test database.');
+  const fixtures = await Promise.all(order.map(([questionId, canonical, points]) => db.questionVersion.findFirstOrThrow({
+    where: { questionId, scoringVersion: 2, ...(points ? { answers: { some: { canonical, points } } } : {}) },
+    select: { id: true }, orderBy: { revision: 'desc' },
+  })));
   await db.$transaction(slots.map((slot, index) => db.round.update({
-    where: { id: slot.id }, data: { versionId: fixtures.get(order[index] || 10)!.versionId },
+    where: { id: slot.id }, data: { versionId: fixtures[index].id },
   })));
   await page.reload();
   await expect(page.getByTestId('round-counter')).toHaveText('01 / 07');
@@ -30,14 +44,6 @@ async function prepare(page: Page, order: readonly CurrentPoints[]) {
 
 async function capture() {
   await mkdir(output, { recursive: true });
-  for (const points of tierOrder) {
-    if (!points) continue;
-    const answer = await db.answer.findFirstOrThrow({
-      where: { points, version: { scoringVersion: 2 } },
-      select: { versionId: true, canonical: true }, orderBy: { canonical: 'asc' },
-    });
-    fixtures.set(points, answer);
-  }
   const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH });
   try {
     for (const [label, viewport] of [
@@ -80,7 +86,7 @@ async function capture() {
       await expect(page.getByTestId('round-counter')).toHaveText('01 / 07');
       if (!visual) { await shot('question'); await context.close(); continue; }
 
-      await prepare(page, tierOrder);
+      await prepare(page, showcase);
       await shot('question');
       if (touch) {
         await page.getByLabel('Your answer').focus();
@@ -90,7 +96,7 @@ async function capture() {
       }
       let depth = 0;
       for (const [index, points] of tierOrder.entries()) {
-        const answer = points ? fixtures.get(points)!.canonical : 'Unrecognized test entry';
+        const answer = showcase[index][1];
         await page.getByLabel('Your answer').fill(answer);
         await page.getByRole('button', { name: 'Submit' }).click();
         const moving = page.getByTestId('descending-answer');
@@ -116,10 +122,10 @@ async function capture() {
 
       await page.getByRole('button', { name: 'Dive Again' }).click();
       await expect(page.getByTestId('round-counter')).toBeVisible();
-      await prepare(page, [100, 100, 100, 100, 100, 100, 100]);
+      await prepare(page, perfect);
       await page.emulateMedia({ reducedMotion: 'reduce' });
       for (let i = 0; i < 7; i++) {
-        await page.getByLabel('Your answer').fill(fixtures.get(100)!.canonical);
+        await page.getByLabel('Your answer').fill(perfect[i][1]);
         await page.getByRole('button', { name: 'Submit' }).click();
         await expect(page.getByRole('heading', { name: 'Uncharted +100' })).toBeVisible();
         await expect(page.getByTestId('descending-answer')).toHaveCount(0);

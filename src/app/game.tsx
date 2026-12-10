@@ -511,7 +511,7 @@ export function Game() {
           </label>)}
           <details><summary>How to play</summary>
             <p>Enter one valid answer before the timer expires. The most uncommon accepted answers take you deepest.</p>
-            <p>Surface earns 15 points, Drift 35, Twilight 60, Abyssal 85, and Uncharted 100. Press Enter to submit.</p>
+            <p>Surface earns 10 points, Overthought 15, Drift 30, Twilight 60, Abyssal 85, and Uncharted 100. Press Enter to submit.</p>
           </details></>}
       </section>}
     </main>
