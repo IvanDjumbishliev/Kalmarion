@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
+import { ExpeditionList } from './expedition-list';
 import { Party } from './party';
 import { Account } from './account';
 import { Friends, Leaderboard } from './community';
@@ -15,6 +16,7 @@ interface Profile {
   history: { id: string; mode: string; day: string | null; pack: string | null; score: number; competitive: boolean }[];
   archive: string[];
   packs: string[];
+  expeditions: { name: string; count: number; completed: number; best: number }[];
   days: string[];
   streak: number;
   longest: number;
@@ -356,12 +358,8 @@ export function Game() {
       {page === 'leaderboard' && <Leaderboard back={menu} packs={profile?.packs ?? []} />}
       {!['menu', 'game', 'pressure', 'account', 'friends', 'leaderboard'].includes(page) && <section className="game-panel secondary-page">
         <button className="plain" onClick={menu}>← Menu</button>
-        {page === 'expeditions' && <><h1>Expeditions</h1><p>Choose a category for a seven-question dive.</p>
-          <div className="expedition-list">{profile?.packs.map((pack, index) => <button key={pack} disabled={busy}
-            onClick={() => play('expedition', pack)}>
-            <Ocean hero score={(index + 1) * 100} reduced={reduced} />
-            <strong>{pack}</strong><span aria-hidden="true">↗</span>
-          </button>)}</div></>}
+        {page === 'expeditions' && <ExpeditionList packs={profile?.expeditions} pending={busy}
+          play={(pack) => play('expedition', pack)} />}
         {page === 'archive' && <><h1>Dive Log</h1>
           <label htmlFor="archive-search">Search by date or challenge number</label>
           <input id="archive-search" value={archiveQuery} onChange={(event) => setArchiveQuery(event.target.value)} />

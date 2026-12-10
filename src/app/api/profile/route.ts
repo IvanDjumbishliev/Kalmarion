@@ -6,7 +6,7 @@ import { utcDay } from '../../../lib/scoring';
 export async function GET() {
   const guest = await readPlayerId() ?? '';
   const today = utcDay();
-  const [history, archive, packs, totals, calendar, counts, categories, matches] = await Promise.all([
+  const [history, archive, packs, totals, calendar, counts, categories, matches, expeditionStats] = await Promise.all([
     db.dive.findMany({ where: { playerId: guest, completedAt: { not: null } }, orderBy: { completedAt: 'desc' },
       take: 30, select: { id: true, mode: true, day: true, pack: true, score: true, competitive: true, completedAt: true } }),
     db.daily.findMany({ where: { day: { lt: today } }, orderBy: { day: 'desc' }, take: 90 }),
@@ -31,6 +31,10 @@ export async function GET() {
              COUNT(*) FILTER (WHERE "winnerId" = ${guest})::int AS wins
       FROM "PressureMatch" WHERE players ? ${guest}
     `,
+    db.dive.groupBy({
+      by: ['pack'], where: { playerId: guest, mode: 'expedition', completedAt: { not: null } },
+      _count: { _all: true }, _max: { score: true },
+    }),
   ]);
   let longest = 0;
   let length = 0;
@@ -61,6 +65,10 @@ export async function GET() {
     rarity, answered, correct, accuracy: answered ? Math.round(correct * 100 / answered) : 0,
     favorite: categories[0]?.category, strongest, multiplayer: matches[0], archive: archive.map(({ day }) => day), streak, longest, days,
     packs: packs.filter(({ count }) => count >= 7).map(({ name }) => name),
+    expeditions: packs.filter(({ count }) => count >= 7).map(({ name, count }) => {
+      const stats = expeditionStats.find(({ pack }) => pack === name);
+      return { name, count, completed: stats?._count._all ?? 0, best: stats?._max.score ?? 0 };
+    }),
     games: totals._count, best: totals._max.score ?? 0, average: Math.round(totals._avg.score ?? 0),
     points: totals._sum.score ?? 0,
   });

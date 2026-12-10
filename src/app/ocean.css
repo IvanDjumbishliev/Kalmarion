@@ -115,3 +115,19 @@ select { margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .2
 .expedition-list button { position: relative; overflow: hidden; min-height: 7rem; display: flex; align-items: flex-end; justify-content: space-between; gap: .6rem; text-align: left; }
 .expedition-list strong, .expedition-list span { position: relative; z-index: 1; }
 .expedition-list .pip-position { left: 60%; width: 3.2rem; }
+.expedition-list .expedition-tile {
+  display: grid;
+  min-height: 9.5rem;
+  grid-template-rows: 1fr auto auto;
+  align-items: end;
+  justify-content: stretch;
+  background: #0a2337;
+  border-color: color-mix(in srgb, var(--pack-color) 45%, #0a2337);
+}
+.expedition-tile svg {
+  color: var(--pack-color);
+  width: 2.45rem;
+  margin-bottom: .35rem;
+  filter: drop-shadow(0 0 .45rem color-mix(in srgb, var(--pack-color) 45%, transparent));
+}
+.expedition-tile small { color: var(--muted); line-height: 1.3; }

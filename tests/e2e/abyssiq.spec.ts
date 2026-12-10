@@ -178,3 +178,19 @@ test('Cosmic Depths starts a free seven-question expedition', async ({ page }) =
   await expect(page.getByText('Cosmic Depths', { exact: true })).toBeVisible();
   await expect(page.getByText('QUESTION 1 / 7')).toBeVisible();
 });
+
+test('all twelve requested expeditions start with a full finite pool', async ({ request }) => {
+  const names = ['Around the World', 'Ancient Civilizations', 'Animal Kingdom', 'Scientific Frontier',
+    'Movie Universe', 'Gaming Legends', 'Sporting History', 'Cosmic Depths', 'Language Lab',
+    'Musical Odyssey', 'Flags and Borders', 'Random Knowledge'];
+  const profile = await (await request.get('/api/profile')).json();
+  for (const pack of names) {
+    expect(profile.expeditions.find(({ name }: { name: string }) => name === pack).count).toBeGreaterThanOrEqual(14);
+    const response = await request.post('/api/dive', { data: { action: 'start', mode: 'expedition', pack } });
+    expect(response.ok(), pack).toBe(true);
+    const dive = await response.json() as DiveView;
+    expect(dive.pack).toBe(pack);
+    expect(dive.active?.number).toBe(1);
+    expect(await db.round.count({ where: { diveId: dive.id } })).toBe(7);
+  }
+});
