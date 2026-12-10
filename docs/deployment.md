@@ -15,6 +15,7 @@ AbyssIQ runs as a long-lived Node server backed by PostgreSQL. Web clients reach
 | `DOCKER_DATABASE_URL` | Compose connection URL with `db:5432` as the host. |
 | `ABYSSIQ_PORT` | Optional host port for Compose. Defaults to 3000 and binds to loopback. |
 | `CHROME_PATH` | Optional Chromium executable path for the browser test suite. |
+| `PLAYWRIGHT_BASE_URL` | Optional address for an already running test server, including a production build. Set `DATABASE_URL` to that server’s dedicated test database before running the browser suite. |
 
 ## Run on a Node host
 
