@@ -120,3 +120,21 @@ model AnswerReport {
   createdAt DateTime @default(now())
   round     Round    @relation(fields: [roundId], references: [id])
 }
+
+model PressureRoom {
+  code      String   @id
+  state     Json
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+
+model PressureMatch {
+  id        String   @id @default(uuid())
+  roomCode  String
+  winnerId  String
+  players   Json
+  playedAt  DateTime @default(now())
+
+  @@index([winnerId, playedAt])
+}
