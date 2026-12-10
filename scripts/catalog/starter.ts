@@ -63,6 +63,8 @@ const references = [
 const mathReferences: Record<string, string> = {
   squares: 'A000290', cubes: 'A000578', triangular: 'A000217', 'two-digit-primes': 'A000040',
   'powers-of-two': 'A000079', factorials: 'A000142', fibonacci: 'A000045',
+  abundant: 'A005101', 'deficient-odd': 'A005100', semiprimes: 'A001358',
+  'highly-composite': 'A002182', lucas: 'A000032', harshad: 'A005349', 'square-free': 'A005117',
 };
 
 const starter = [
