@@ -3,11 +3,12 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
 import { PixelCreature } from './pixel-creature';
+import { cue, defaultAudio, prepareAudio, type AudioSettings } from '../lib/audio';
 import type { RoomView } from '../lib/pressure';
 
 const roomKey = 'abyssiq-pressure-room';
 
-export function Party({ back, invitedCode = '' }: { back: () => void; invitedCode?: string }) {
+export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: () => void; invitedCode?: string; audio?: AudioSettings }) {
   const [code, setCode] = useState(invitedCode);
   const [name, setName] = useState('');
   const [answer, setAnswer] = useState('');
@@ -17,6 +18,7 @@ export function Party({ back, invitedCode = '' }: { back: () => void; invitedCod
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
   const sending = useRef(false);
+  const previousRoom = useRef<RoomView | undefined>(undefined);
 
   useEffect(() => {
     const saved = sessionStorage.getItem(roomKey);
@@ -39,9 +41,21 @@ export function Party({ back, invitedCode = '' }: { back: () => void; invitedCod
     return () => stream.close();
   }, [watch]);
 
+  useEffect(() => {
+    const previous = previousRoom.current;
+    if (room && previous?.code === room.code) {
+      if (room.phase === 'finished' && previous.phase !== 'finished') cue('partyEnd', audio);
+      else if (room.players.some(({ id, lives }) => (previous.players.find((player) => player.id === id)?.lives ?? lives) > lives)) {
+        cue('pressureLoss', audio);
+      } else if (room.yourTurn && room.turn !== previous.turn) cue('partyTurn', audio);
+    }
+    previousRoom.current = room;
+  }, [room, audio]);
+
   async function send(action: string) {
     if (sending.current) return;
     sending.current = true;
+    prepareAudio(audio);
     setPending(true);
     setError('');
     try {

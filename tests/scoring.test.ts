@@ -46,3 +46,13 @@ it('imports quoted CSV fields with embedded commas', () => {
     sources: ['https://example.com'], published: true, answers: [],
   }]);
 });
+
+it('unlocks all divers exactly at their published streak boundaries', async () => {
+  const { CHARACTERS, streakLengths } = await import('../src/lib/characters');
+  for (const character of CHARACTERS.slice(1)) {
+    expect(unlockedCharacter(character.name, character.days - 1).name).toBe('Pip');
+    expect(unlockedCharacter(character.name, character.days).name).toBe(character.name);
+  }
+  expect(streakLengths(['2026-01-03', '2026-01-01', '2026-01-02', '2026-01-02'], '2026-01-05'))
+    .toEqual({ longest: 3, streak: 0 });
+});

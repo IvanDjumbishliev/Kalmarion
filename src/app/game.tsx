@@ -7,7 +7,7 @@ import { ExpeditionList } from './expedition-list';
 import { Party } from './party';
 import { Account } from './account';
 import { Friends, Leaderboard } from './community';
-import { applyAudio, cue, defaultAudio, prepareAudio, type AudioSettings } from '../lib/audio';
+import { applyAudio, cue, defaultAudio, prepareAudio, rarityCue, type AudioSettings } from '../lib/audio';
 import { CHARACTERS, unlockedCharacter } from '../lib/characters';
 import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
 import type { DiveView, Mode } from '../lib/dives';
@@ -64,6 +64,7 @@ export function Game() {
   const expiredRound = useRef('');
   const clockOffset = useRef(0);
   const field = useRef<HTMLInputElement>(null);
+  const longestSeen = useRef<number | null>(null);
   const outgoingDrafts = useRef(Promise.resolve());
   const queuedDraft = useRef<{ action: string; id: string; roundId: string; answer: string } | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -92,6 +93,15 @@ export function Game() {
     const response = await fetch('/api/profile');
     if (!response.ok) throw new Error('Player data is unavailable.');
     const state: Profile = await response.json();
+    const previous = longestSeen.current;
+    if (previous !== null) {
+      const unlocked = CHARACTERS.find(({ days }) => days > previous && days <= state.longest);
+      if (unlocked) {
+        setNotice(`${unlocked.name} unlocked.`);
+        cue('unlock', audioRef.current);
+      }
+    }
+    longestSeen.current = state.longest;
     setProfile(state);
     setCreature(state.character);
   }
@@ -122,7 +132,7 @@ export function Game() {
       setReviewLast(state.completed && !!game?.active);
       if (game?.active && !state.active && state.id === game.id) {
         const points = state.results.at(-1)?.points;
-        cue(points === 100 ? 'uncharted' : points === 85 ? 'abyssal' : points ? 'correct' : 'wrong', audioRef.current);
+        cue(rarityCue[points ?? 0], audioRef.current);
       }
       show(state);
     } catch (reason) {
@@ -356,7 +366,7 @@ export function Game() {
           <Ocean score={score} points={latest?.points} reduced={reduced} creature={unlockedCharacter(creature, profile?.longest ?? 0).name} />
         </div>
       </>}
-      {page === 'pressure' && <Party back={menu} invitedCode={invitedCode} />}
+      {page === 'pressure' && <Party back={menu} invitedCode={invitedCode} audio={audio} />}
       {page === 'account' && <Account back={menu} />}
       {page === 'friends' && <Friends back={menu} join={(code) => {
         setInvitedCode(code);

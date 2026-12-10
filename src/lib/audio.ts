@@ -33,14 +33,22 @@ export function applyAudio(settings: AudioSettings) {
   }
 }
 
-export function cue(event: 'start' | 'submit' | 'wrong' | 'correct' | 'abyssal' | 'uncharted' | 'warning', settings: AudioSettings) {
-  if (!context || settings.muted || !settings.effects) return;
+const pitches = {
+  start: [261, 392], submit: [330], wrong: [230, 160],
+  surface: [349], drift: [330, 440], twilight: [330, 494, 587],
+  abyssal: [233, 349, 523], uncharted: [392, 523, 659, 784], warning: [587],
+  unlock: [330, 415, 494, 659], partyTurn: [460, 615], pressureLoss: [290, 196, 146],
+  partyEnd: [261, 330, 392, 523],
+};
+
+export const rarityCue = {
+  0: 'wrong', 15: 'surface', 35: 'drift', 60: 'twilight', 85: 'abyssal', 100: 'uncharted',
+} as const;
+
+export function cue(event: keyof typeof pitches, settings: AudioSettings) {
+  if (!context || settings.muted || !settings.effects || !settings.master) return;
   const audio = context;
-  const pitches = {
-    start: [261, 392], submit: [330], wrong: [230, 160], correct: [330, 494],
-    abyssal: [233, 349, 523], uncharted: [392, 523, 659, 784], warning: [587],
-  }[event];
-  for (const [index, pitch] of pitches.entries()) {
+  for (const [index, pitch] of pitches[event].entries()) {
     const oscillator = audio.createOscillator();
     const gain = audio.createGain();
     const start = audio.currentTime + 0.085 * index;
