@@ -46,10 +46,16 @@ export function Party({ back }: { back: () => void }) {
     try {
       const result = await fetch('/api/pressure', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action, code: room?.code ?? code, name, answer }),
+        body: JSON.stringify({ action, code: room?.code ?? code, name, answer, turn: room?.turn }),
       });
       const data = await result.json();
       if (!result.ok) throw new Error(data.error);
+      if (action === 'leave') {
+        sessionStorage.removeItem(roomKey);
+        setWatch('');
+        setRoom(undefined);
+        return;
+      }
       setRoom(data);
       setWatch(data.code);
       sessionStorage.setItem(roomKey, data.code);
@@ -98,6 +104,9 @@ export function Party({ back }: { back: () => void }) {
           <h2>{room.prompt}</h2>
           <p role="status">{room.event || (room.yourTurn ? 'Your turn.' : 'Waiting for an answer.')}</p>
           {room.used.length > 0 && <p>Already used: {room.used.join(', ')}</p>}
+          {room.players.find(({ you }) => you)?.lives === 0 && <p>You’re spectating the rest of the match.</p>}
+          <label htmlFor="party-reward">Your rarity reward</label>
+          <meter id="party-reward" min={0} max={180} value={room.players.find(({ you }) => you)?.meter ?? 0} />
           {room.yourTurn && <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send('answer'); }}>
             <label htmlFor="party-answer">Your answer</label>
             <input id="party-answer" value={answer} maxLength={160} onChange={(event) => setAnswer(event.target.value)} required />
@@ -108,11 +117,7 @@ export function Party({ back }: { back: () => void }) {
           <p role="status">{room.event}</p>
           {room.host && <button className="primary" onClick={() => void send('rematch')} disabled={pending}>Rematch</button>}
         </>}
-        {room.phase !== 'match' && <button className="plain" onClick={() => {
-          sessionStorage.removeItem(roomKey);
-          setRoom(undefined);
-          setWatch('');
-        }}>Leave room</button>}
+        {room.phase !== 'match' && <button className="plain" onClick={() => void send('leave')} disabled={pending}>Leave room</button>}
       </>}
     </div>
     <Ocean score={room?.phase === 'match' ? 350 : 100} />

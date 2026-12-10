@@ -1,8 +1,8 @@
-import { randomInt } from 'node:crypto';
+import { randomInt, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { db } from './db';
-import { DiveError } from './dives';
-import { matchAnswer } from './scoring';
+import { dailyQuestions, DiveError } from './dives';
+import { matchAnswer, utcDay } from './scoring';
 
 const ACTIVE_WINDOW = 30_000;
 const ROOM_DURATION = 3_600_000;
@@ -29,28 +29,37 @@ type State = {
   used: string[];
   winner: string | null;
   event: string;
+  turn?: string;
 }
 
 type Command =
   | { action: 'create' | 'join'; name: string; code?: string }
-  | { action: 'ready' | 'start' | 'heartbeat' | 'rematch'; code: string }
-  | { action: 'answer'; code: string; answer: string };
+  | { action: 'ready' | 'start' | 'heartbeat' | 'rematch' | 'leave'; code: string }
+  | { action: 'answer'; code: string; answer: string; turn: string };
 
 function participant(id: string, name: string, now: number): Participant {
   return { id, name, ready: false, lives: 3, meter: 0, seen: now };
 }
 
 async function newQuestion(tx: Prisma.TransactionClient, state: State, now: number) {
-  const versions = await tx.questionVersion.findMany({
-    where: { id: state.version ? { not: state.version } : undefined, question: { published: true } },
-    select: { id: true, prompt: true },
-  });
+  const versions = await tx.$queryRaw<{ id: string; prompt: string }[]>`
+    SELECT DISTINCT ON (q.id) v.id, v.prompt FROM "QuestionVersion" v
+    JOIN "Question" q ON q.id = v."questionId"
+    WHERE q.published AND NOT EXISTS (
+      SELECT 1 FROM "DailyQuestion" dq JOIN "QuestionVersion" daily ON daily.id = dq."versionId"
+      WHERE dq.day = ${utcDay(new Date(now))} AND daily."questionId" = q.id
+    )
+    ORDER BY q.id, v.revision DESC
+  `;
+  const available = versions.filter(({ id }) => id !== state.version);
   if (!versions.length) throw new DiveError('There are no questions available.', 503);
-  const version = versions[randomInt(versions.length)];
+  const pool = available.length ? available : versions;
+  const version = pool[randomInt(pool.length)];
   state.version = version.id;
   state.prompt = version.prompt;
   state.deadline = now + randomInt(14_000, 32_001);
   state.used = [];
+  state.turn = randomUUID();
 }
 
 function nextHolder(state: State) {
@@ -69,6 +78,7 @@ function view(code: string, state: State, player: string, now: number) {
       ({ name, id: state.players.findIndex((entry) => entry.id === id), ready, lives, meter,
         online: now - seen < ACTIVE_WINDOW, you: id === player, holding: id === state.holder, winner: id === state.winner })),
     prompt: state.prompt, used: state.used, event: state.event, yourTurn: state.holder === player,
+    turn: state.phase === 'match' ? state.turn : undefined,
   };
 }
 
@@ -100,8 +110,9 @@ async function step(tx: Prisma.TransactionClient, code: string, state: State, no
 }
 
 export async function pressure(player: string, command: Command): Promise<RoomView> {
-  const now = Date.now();
+  if (command.action === 'create' || command.action === 'start') await dailyQuestions(utcDay());
   if (command.action === 'create') {
+    const now = Date.now();
     const state: State = {
       phase: 'lobby', host: player, players: [participant(player, command.name, now)],
       holder: null, deadline: null, version: null, prompt: '', used: [], winner: null, event: '',
@@ -122,6 +133,7 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
     const [row] = await tx.$queryRaw<{ state: unknown; expiresAt: Date }[]>`
       SELECT state, "expiresAt" FROM "PressureRoom" WHERE code = ${code} FOR UPDATE
     `;
+    const now = Date.now();
     if (!row || row.expiresAt.getTime() <= now) throw new DiveError('Room expired or unavailable.', 404);
     const state = row.state as State;
     const before = JSON.stringify(state);
@@ -134,6 +146,7 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
     if (!member) throw new DiveError('Join this room first.', 403);
     if (command.action !== 'heartbeat' || now - member.seen >= 8_000) member.seen = now;
     await step(tx, code, state, now);
+    if (state.phase === 'match' && !state.turn) state.turn = randomUUID();
     let failure = '';
     if (command.action === 'ready' && state.phase === 'lobby') member.ready = !member.ready;
     if (command.action === 'start' && state.phase === 'lobby' && state.host === player) {
@@ -154,7 +167,7 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
       for (const entry of state.players) Object.assign(entry, { ready: false, lives: 3, meter: 0 });
     }
     if (command.action === 'answer') {
-      if (state.phase !== 'match' || state.holder !== player || !state.version) {
+      if (state.phase !== 'match' || state.holder !== player || !state.version || state.turn !== command.turn) {
         failure = 'Wait for your turn.';
       } else {
         const answers = await tx.answer.findMany({ where: { versionId: state.version }, include: { aliases: true } });
@@ -169,8 +182,15 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
             if (member.meter >= REWARD) { member.meter -= REWARD; member.lives++; }
           }
           state.holder = nextHolder(state);
+          state.turn = randomUUID();
           if (state.used.length === answers.length) await newQuestion(tx, state, now);
         }
+      }
+    }
+    if (command.action === 'leave' && state.phase !== 'match') {
+      state.players = state.players.filter(({ id }) => id !== player);
+      if (state.host === player && state.players.length) {
+        state.host = (state.players.find(({ seen }) => now - seen < ACTIVE_WINDOW) ?? state.players[0]).id;
       }
     }
     if (JSON.stringify(state) !== before) await tx.pressureRoom.update({

@@ -96,12 +96,15 @@ test('Pressure Party passes turns, deducts lives, eliminates a player, and recor
     const room = await db.pressureRoom.findUniqueOrThrow({ where: { code } });
     const state = room.state as { version: string };
     const accepted = await db.answer.findFirstOrThrow({ where: { versionId: state.version, points: 100 } });
-    expect((await outsider.request.post('/api/pressure', { data: { action: 'answer', code, answer: accepted.canonical } })).status()).toBe(409);
-    const passed = await send(actor, { action: 'answer', code, answer: accepted.canonical });
+    expect((await outsider.request.post('/api/pressure', { data: { action: 'answer', code, turn: running.turn, answer: accepted.canonical } })).status()).toBe(409);
+    const command = { data: { action: 'answer', code, turn: running.turn, answer: accepted.canonical } };
+    const simultaneous = await Promise.all([actor.request.post('/api/pressure', command), actor.request.post('/api/pressure', command)]);
+    expect(simultaneous.map((response) => response.status()).sort()).toEqual([200, 409]);
+    const passed = await simultaneous.find((response) => response.ok())!.json();
     expect(passed.yourTurn).toBe(false);
     expect(passed.used).toContain(accepted.canonical);
     expect(passed.deadline).toBeUndefined();
-    expect((await outsider.request.post('/api/pressure', { data: { action: 'answer', code, answer: accepted.canonical } })).status()).toBe(409);
+    expect((await outsider.request.post('/api/pressure', { data: { action: 'answer', code, turn: passed.turn, answer: accepted.canonical } })).status()).toBe(409);
 
     const now = await db.pressureRoom.findUniqueOrThrow({ where: { code } });
     const model = now.state as { holder: string; players: { id: string; lives: number }[] };

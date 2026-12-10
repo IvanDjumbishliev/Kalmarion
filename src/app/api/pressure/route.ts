@@ -9,8 +9,8 @@ const name = z.string().trim().min(1).max(24).regex(/^[\p{L}\p{N} _.-]+$/u);
 const command = z.union([
   z.object({ action: z.literal('create'), name }),
   z.object({ action: z.literal('join'), name, code }),
-  z.object({ action: z.enum(['ready', 'start', 'rematch']), code }),
-  z.object({ action: z.literal('answer'), code, answer: z.string().trim().min(1).max(160) }),
+  z.object({ action: z.enum(['ready', 'start', 'rematch', 'leave']), code }),
+  z.object({ action: z.literal('answer'), code, turn: z.uuid(), answer: z.string().trim().min(1).max(160) }),
 ]);
 
 export async function POST(request: Request) {
