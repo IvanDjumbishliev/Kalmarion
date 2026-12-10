@@ -43,7 +43,7 @@ export function Account({ back }: { back: () => void }) {
       }
       localStorage.removeItem('abyssiq-active');
       sessionStorage.removeItem('abyssiq-pressure-room');
-      window.location.assign('/');
+      window.location.reload();
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Account service unavailable.'); }
     finally { setPending(false); }
   }

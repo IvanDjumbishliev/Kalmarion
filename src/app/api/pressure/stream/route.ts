@@ -1,4 +1,4 @@
-import { playerId } from '../../../../lib/player';
+import { readPlayerId } from '../../../../lib/player';
 import { pressure } from '../../../../lib/pressure';
 
 export const dynamic = 'force-dynamic';
@@ -6,7 +6,8 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const code = new URL(request.url).searchParams.get('code') ?? '';
   if (!/^[A-Z2-9]{6}$/.test(code)) return new Response('Invalid room code.', { status: 400 });
-  const player = await playerId();
+  const player = await readPlayerId();
+  if (!player) return new Response('Join this room first.', { status: 403 });
   const encoder = new TextEncoder();
   let interval: ReturnType<typeof setInterval> | undefined;
   let closed = false;

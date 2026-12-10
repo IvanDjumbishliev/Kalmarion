@@ -125,9 +125,11 @@ export function Game() {
     } catch { /* Use default preferences when storage is invalid. */ }
     if (savedCreature) queueMicrotask(() => setCreature(savedCreature));
     if (localStorage.getItem('abyssiq-reduced') === 'true') queueMicrotask(() => setReduced(true));
-    void refreshProfile().then(() => active ? send({ action: 'resume', id: active }) : null)
-      .then((state) => { if (state) show(state); })
-      .catch(() => setError('Could not connect to AbyssIQ. Reload to try again.'));
+    queueMicrotask(() => {
+      void refreshProfile().then(() => active ? send({ action: 'resume', id: active }) : null)
+        .then((state) => { if (state) show(state); })
+        .catch(() => setError('Could not connect to AbyssIQ. Reload to try again.'));
+    });
   // Restore a saved dive once on page load.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

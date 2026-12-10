@@ -40,7 +40,9 @@ export function Admin({ back }: { back: () => void }) {
     setData(await response.json());
   }
 
-  useEffect(() => { void load().catch((error: Error) => setMessage(error.message)); }, []);
+  useEffect(() => {
+    queueMicrotask(() => void load().catch((error: Error) => setMessage(error.message)));
+  }, []);
 
   async function send(command: object) {
     setBusy(true);

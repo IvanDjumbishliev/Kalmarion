@@ -1,9 +1,10 @@
+import { createHash } from 'node:crypto';
 import { db } from '../../../lib/db';
-import { playerId } from '../../../lib/player';
+import { readPlayerId } from '../../../lib/player';
 import { utcDay } from '../../../lib/scoring';
 
 export async function GET() {
-  const guest = await playerId();
+  const guest = await readPlayerId() ?? '';
   const today = utcDay();
   const [history, archive, leaders, packs, totals, calendar] = await Promise.all([
     db.dive.findMany({ where: { playerId: guest, completedAt: { not: null } }, orderBy: { completedAt: 'desc' },
@@ -32,7 +33,7 @@ export async function GET() {
   return Response.json({
     today, history, archive: archive.map(({ day }) => day), streak, longest, days,
     leaders: leaders.map(({ playerId: id, score, completedAt }) => ({
-      name: id === guest ? 'You' : `Diver ${id.slice(0, 6).toUpperCase()}`, score, completedAt,
+      name: id === guest ? 'You' : `Diver ${createHash('sha256').update(id).digest('hex').slice(0, 6).toUpperCase()}`, score, completedAt,
     })),
     packs: packs.filter((pack) => pack._count._all >= 7).map(({ category }) => category),
     games: totals._count, best: totals._max.score ?? 0, average: Math.round(totals._avg.score ?? 0),

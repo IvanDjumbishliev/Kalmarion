@@ -9,7 +9,7 @@ const ROOM_DURATION = 3_600_000;
 const MAX_LIVES = 5;
 const REWARD = 180;
 
-interface Participant {
+type Participant = {
   id: string;
   name: string;
   ready: boolean;
@@ -18,7 +18,7 @@ interface Participant {
   seen: number;
 }
 
-interface State {
+type State = {
   phase: 'lobby' | 'match' | 'finished';
   host: string;
   players: Participant[];
