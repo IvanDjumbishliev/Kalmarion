@@ -11,7 +11,9 @@ export function scoreAnswer(question, answer) {
   const submitted = normalize(answer);
   const rank = question.answers.findIndex((aliases) =>
     aliases.some((alias) => normalize(alias) === submitted));
-  return rank < 0 ? 0 : 20 + Math.round(80 * rank / (question.answers.length - 1));
+  if (rank < 0) return 0;
+  if (rank === question.answers.length - 1) return 100;
+  return 20 + Math.round(65 * rank / Math.max(1, question.answers.length - 2));
 }
 
 export function drawQuestions(bank, previous = []) {
