@@ -44,6 +44,7 @@ export function Game() {
   const [game, setGame] = useState<DiveView | null>(null);
   const [profile, setProfile] = useState<Profile>();
   const [page, setPage] = useState('menu');
+  const [invitedCode, setInvitedCode] = useState('');
   const [answer, setAnswer] = useState('');
   const [seconds, setSeconds] = useState(25);
   const [reset, setReset] = useState('');
@@ -226,6 +227,7 @@ export function Game() {
     localStorage.removeItem(activeKey);
     setGame(null);
     setPage('menu');
+    setInvitedCode('');
     setError('');
     setNotice('');
   }
@@ -354,9 +356,12 @@ export function Game() {
           <Ocean score={score} points={latest?.points} reduced={reduced} creature={unlockedCharacter(creature, profile?.longest ?? 0).name} />
         </div>
       </>}
-      {page === 'pressure' && <Party back={menu} />}
+      {page === 'pressure' && <Party back={menu} invitedCode={invitedCode} />}
       {page === 'account' && <Account back={menu} />}
-      {page === 'friends' && <Friends back={menu} />}
+      {page === 'friends' && <Friends back={menu} join={(code) => {
+        setInvitedCode(code);
+        setPage('pressure');
+      }} />}
       {page === 'leaderboard' && <Leaderboard back={menu} packs={profile?.packs ?? []} />}
       {!['menu', 'game', 'pressure', 'account', 'friends', 'leaderboard'].includes(page) && <section className="game-panel secondary-page">
         <button className="plain" onClick={menu}>← Menu</button>

@@ -7,7 +7,7 @@ import { guestId } from '../../../lib/player';
 
 export async function GET() {
   const profile = await signedInProfile();
-  return Response.json(profile ? { username: profile.displayName, admin: profile.role === 'admin' } : null);
+  return Response.json(profile ? { username: profile.displayName, admin: profile.role === 'admin', discoverable: profile.discoverable } : null);
 }
 
 export async function POST(request: Request) {
@@ -34,6 +34,16 @@ export async function POST(request: Request) {
   }
 }
 
+export async function PATCH(request: Request) {
+  if (!sameSite(request)) return Response.json({ error: 'Forbidden.' }, { status: 403 });
+  const profile = await signedInProfile();
+  if (!profile) return Response.json({ error: 'Sign in to change privacy.' }, { status: 401 });
+  const result = z.object({ discoverable: z.boolean() }).safeParse(await request.json().catch(() => null));
+  if (!result.success) return Response.json({ error: 'Invalid privacy setting.' }, { status: 400 });
+  await db.userProfile.update({ where: { id: profile.id }, data: result.data });
+  return Response.json(result.data);
+}
+
 export async function DELETE(request: Request) {
   if (!sameSite(request)) return Response.json({ error: 'Forbidden.' }, { status: 403 });
   const profile = await signedInProfile();
@@ -43,6 +53,9 @@ export async function DELETE(request: Request) {
     return Response.json({ error: 'Could not verify your password.' }, { status: 403 });
   }
   await db.$transaction(async (tx) => {
+    await tx.friendBlock.deleteMany({ where: { OR: [{ ownerId: profile.id }, { targetId: profile.id }] } });
+    await tx.socialReport.deleteMany({ where: { OR: [{ reporterId: profile.id }, { targetId: profile.id }] } });
+    await tx.roomInvitation.deleteMany({ where: { OR: [{ senderId: profile.id }, { receiverId: profile.id }] } });
     await tx.friendRequest.deleteMany({ where: { OR: [{ senderId: profile.id }, { receiverId: profile.id }] } });
     await tx.answerReport.deleteMany({ where: { round: { dive: { playerId: profile.playerId } } } });
     await tx.round.deleteMany({ where: { dive: { playerId: profile.playerId } } });

@@ -5,7 +5,7 @@ import { signIn, signOut } from 'next-auth/react';
 import { Admin } from './admin';
 
 export function Account({ back }: { back: () => void }) {
-  const [profile, setProfile] = useState<{ username: string; admin: boolean } | null>();
+  const [profile, setProfile] = useState<{ username: string; admin: boolean; discoverable: boolean } | null>();
   const [register, setRegister] = useState(false);
   const [migrate, setMigrate] = useState(true);
   const [error, setError] = useState('');
@@ -53,7 +53,16 @@ export function Account({ back }: { back: () => void }) {
     <button className="plain" onClick={back}>← Menu</button>
     <h1>{profile ? profile.username : register ? 'Create account' : 'Sign in'}</h1>
     {error && <p className="error" role="alert">{error}</p>}
-    {profile && !remove && <div className="buttons">
+    {profile && !remove && <>
+      <label className="privacy-control"><input type="checkbox" checked={profile.discoverable} onChange={(event) => {
+        const discoverable = event.target.checked;
+        void fetch('/api/account', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ discoverable }) }).then((response) => {
+            if (!response.ok) throw new Error('Privacy setting could not be saved.');
+            setProfile({ ...profile, discoverable });
+          }).catch((reason: Error) => setError(reason.message));
+      }} /> Let players find me by exact username</label>
+      <div className="buttons">
       <button onClick={() => {
         localStorage.removeItem('abyssiq-active');
         sessionStorage.removeItem('abyssiq-pressure-room');
@@ -72,7 +81,7 @@ export function Account({ back }: { back: () => void }) {
         }).catch((reason: Error) => setError(reason.message));
       }}>Export data</button>
       <button onClick={() => setRemove(true)}>Delete account</button>
-    </div>}
+    </div></>}
     {(profile === null || remove) && <form onSubmit={submit}>
       {!remove && <><label htmlFor="account-name">Username</label>
         <input id="account-name" name="username" required minLength={3} maxLength={24} autoComplete="username" /></>}

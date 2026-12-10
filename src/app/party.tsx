@@ -7,8 +7,8 @@ import type { RoomView } from '../lib/pressure';
 
 const roomKey = 'abyssiq-pressure-room';
 
-export function Party({ back }: { back: () => void }) {
-  const [code, setCode] = useState('');
+export function Party({ back, invitedCode = '' }: { back: () => void; invitedCode?: string }) {
+  const [code, setCode] = useState(invitedCode);
   const [name, setName] = useState('');
   const [answer, setAnswer] = useState('');
   const [room, setRoom] = useState<RoomView>();
@@ -20,8 +20,8 @@ export function Party({ back }: { back: () => void }) {
 
   useEffect(() => {
     const saved = sessionStorage.getItem(roomKey);
-    if (saved) queueMicrotask(() => setWatch(saved));
-  }, []);
+    if (saved && !invitedCode) queueMicrotask(() => setWatch(saved));
+  }, [invitedCode]);
 
   useEffect(() => {
     if (!watch) return;

@@ -5,17 +5,27 @@ import { useEffect, useState, type FormEvent } from 'react';
 interface Contact { id: string; displayName: string; status: string; incoming: boolean }
 interface Score { rank: number; name: string; score: number; completedAt?: string }
 
-export function Friends({ back }: { back: () => void }) {
+export function Friends({ back, join }: { back: () => void; join: (code: string) => void }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
+  const [blocked, setBlocked] = useState<{ id: string; displayName: string }[]>([]);
+  const [invitations, setInvitations] = useState<{ id: string; displayName: string; code: string }[]>([]);
+  const [room, setRoom] = useState('');
   const [found, setFound] = useState<{ id: string; displayName: string } | null>();
   const [message, setMessage] = useState('');
   async function load() {
     const response = await fetch('/api/friends');
     const data = await response.json();
     if (!response.ok) throw new Error(data.error);
-    setContacts(data);
+    setContacts(data.contacts);
+    setBlocked(data.blocked);
+    setInvitations(data.invitations);
   }
-  useEffect(() => { queueMicrotask(() => void load().catch((error: Error) => setMessage(error.message))); }, []);
+  useEffect(() => {
+    queueMicrotask(() => {
+      setRoom(sessionStorage.getItem('abyssiq-pressure-room') ?? '');
+      void load().catch((error: Error) => setMessage(error.message));
+    });
+  }, []);
 
   async function search(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -29,13 +39,14 @@ export function Friends({ back }: { back: () => void }) {
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Search unavailable.'); }
   }
 
-  async function change(action: string, id: string) {
+  async function change(action: string, id: string, code?: string) {
     try {
       const response = await fetch('/api/friends', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, id }),
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action, id, code }),
       });
       if (!response.ok) throw new Error((await response.json()).error);
-      setMessage(action === 'request' ? 'Friend request sent.' : '');
+      setMessage(action === 'request' ? 'Friend request sent.' : action === 'invite' ? 'Room invitation sent.'
+        : action === 'report' ? 'Username report submitted.' : action === 'block' ? 'Player blocked.' : '');
       setFound(undefined);
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not update friends.'); }
@@ -45,6 +56,13 @@ export function Friends({ back }: { back: () => void }) {
     <button className="plain" onClick={back}>← Menu</button>
     <h1>Friends</h1>
     <p role="status">{message}</p>
+    {invitations.length > 0 && <section><h2>Party invitations</h2><ul className="party-roster">
+      {invitations.map(({ id, displayName, code }) => <li key={id + code}>
+        {displayName} invited you to Pressure Party
+        <div className="buttons"><button onClick={() => join(code)}>Join lobby</button>
+          <button onClick={() => void change('dismiss', id, code)}>Dismiss</button></div>
+      </li>)}
+    </ul></section>}
     <form onSubmit={search}>
       <label htmlFor="friend-search">Find by exact username</label>
       <input id="friend-search" name="username" required maxLength={24} />
@@ -54,13 +72,21 @@ export function Friends({ back }: { back: () => void }) {
     <ul className="party-roster">{contacts.map((contact) => <li key={contact.id}>
       <strong>{contact.displayName}</strong>
       <div className="buttons">
-        {contact.status === 'accepted' ? <button onClick={() => void change('remove', contact.id)}>Remove friend</button>
+        {contact.status === 'accepted' ? <>
+          {room && <button onClick={() => void change('invite', contact.id, room)}>Invite to room</button>}
+          <button onClick={() => void change('remove', contact.id)}>Remove friend</button>
+        </>
           : contact.incoming ? <>
             <button onClick={() => void change('accept', contact.id)}>Accept</button>
             <button onClick={() => void change('remove', contact.id)}>Decline</button>
           </> : <button onClick={() => void change('remove', contact.id)}>Cancel request</button>}
+        <button onClick={() => void change('block', contact.id)}>Block</button>
+        <button onClick={() => void change('report', contact.id)}>Report username</button>
       </div>
     </li>)}</ul>
+    {blocked.length > 0 && <details><summary>Blocked players</summary>
+      {blocked.map(({ id, displayName }) => <p key={id}>{displayName} <button onClick={() => void change('unblock', id)}>Unblock</button></p>)}
+    </details>}
   </section>;
 }
 
