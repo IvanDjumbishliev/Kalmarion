@@ -1,12 +1,15 @@
 import { expeditions } from '../../../lib/expeditions';
 import { db } from '../../../lib/db';
-import { readPlayerId } from '../../../lib/player';
+import { z } from 'zod';
+import { sameSite } from '../../../lib/auth';
+import { streakLengths, unlockedCharacter } from '../../../lib/characters';
+import { playerId, readPlayerId } from '../../../lib/player';
 import { utcDay } from '../../../lib/scoring';
 
 export async function GET() {
   const guest = await readPlayerId() ?? '';
   const today = utcDay();
-  const [history, archive, packs, totals, calendar, counts, categories, matches, expeditionStats] = await Promise.all([
+  const [history, archive, packs, totals, calendar, counts, categories, matches, expeditionStats, diver] = await Promise.all([
     db.dive.findMany({ where: { playerId: guest, completedAt: { not: null } }, orderBy: { completedAt: 'desc' },
       take: 30, select: { id: true, mode: true, day: true, pack: true, score: true, competitive: true, completedAt: true } }),
     db.daily.findMany({ where: { day: { lt: today } }, orderBy: { day: 'desc' }, take: 90 }),
@@ -35,18 +38,10 @@ export async function GET() {
       by: ['pack'], where: { playerId: guest, mode: 'expedition', completedAt: { not: null } },
       _count: { _all: true }, _max: { score: true },
     }),
+    db.player.findUnique({ where: { id: guest }, select: { character: true } }),
   ]);
-  let longest = 0;
-  let length = 0;
-  let previous = 0;
   const days = calendar.flatMap(({ day }) => day ? [day] : []).reverse();
-  for (const day of days) {
-    const current = Date.parse(day);
-    length = previous + 86_400_000 === current ? length + 1 : 1;
-    longest = Math.max(longest, length);
-    previous = current;
-  }
-  const streak = Date.parse(today) - previous <= 86_400_000 ? length : 0;
+  const { longest, streak } = streakLengths(days, today);
   const dailyScore = calendar.find(({ day }) => day === today)?.score;
   let percentile: number | null = null;
   if (dailyScore !== undefined) {
@@ -61,7 +56,7 @@ export async function GET() {
   const correct = answered - (rarity[0] ?? 0);
   const strongest = [...categories].sort((a, b) => b.average - a.average || b.rounds - a.rounds)[0]?.category;
   return Response.json({
-    today, history, percentile, dailyScore,
+    today, history, percentile, dailyScore, character: unlockedCharacter(diver?.character ?? "", longest).name,
     rarity, answered, correct, accuracy: answered ? Math.round(correct * 100 / answered) : 0,
     favorite: categories[0]?.category, strongest, multiplayer: matches[0], archive: archive.map(({ day }) => day), streak, longest, days,
     packs: packs.filter(({ count }) => count >= 7).map(({ name }) => name),
@@ -72,4 +67,18 @@ export async function GET() {
     games: totals._count, best: totals._max.score ?? 0, average: Math.round(totals._avg.score ?? 0),
     points: totals._sum.score ?? 0,
   });
+}
+
+
+export async function PATCH(request: Request) {
+  if (!sameSite(request)) return Response.json({ error: 'Forbidden.' }, { status: 403 });
+  const result = z.object({ character: z.string().max(30) }).safeParse(await request.json().catch(() => null));
+  if (!result.success) return Response.json({ error: 'Choose a character.' }, { status: 400 });
+  const player = await playerId();
+  const ranked = await db.dive.findMany({ where: { playerId: player, competitive: true }, select: { day: true } });
+  const { longest } = streakLengths(ranked.flatMap(({ day }) => day ? [day] : []), utcDay());
+  const character = unlockedCharacter(result.data.character, longest).name;
+  if (character !== result.data.character) return Response.json({ error: 'This character is locked.' }, { status: 403 });
+  await db.player.update({ where: { id: player }, data: { character } });
+  return Response.json({ character });
 }

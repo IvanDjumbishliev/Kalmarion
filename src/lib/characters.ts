@@ -13,3 +13,16 @@ export const CHARACTERS = [
 export function unlockedCharacter(name: string, longest: number) {
   return CHARACTERS.find((character) => character.name === name && character.days <= longest) ?? CHARACTERS[0];
 }
+
+export function streakLengths(days: string[], today: string) {
+  let longest = 0;
+  let length = 0;
+  let previous = 0;
+  for (const day of [...new Set(days)].sort()) {
+    const current = Date.parse(day);
+    length = previous + 86_400_000 === current ? length + 1 : 1;
+    longest = Math.max(longest, length);
+    previous = current;
+  }
+  return { longest, streak: Date.parse(today) - previous <= 86_400_000 ? length : 0 };
+}

@@ -13,6 +13,7 @@ import type { DiveView, Mode } from '../lib/dives';
 
 interface Profile {
   today: string;
+  character: string;
   history: { id: string; mode: string; day: string | null; pack: string | null; score: number; competitive: boolean }[];
   archive: string[];
   packs: string[];
@@ -88,7 +89,9 @@ export function Game() {
   async function refreshProfile() {
     const response = await fetch('/api/profile');
     if (!response.ok) throw new Error('Player data is unavailable.');
-    setProfile(await response.json());
+    const state: Profile = await response.json();
+    setProfile(state);
+    setCreature(state.character);
   }
 
   function show(state: DiveView) {
@@ -130,7 +133,6 @@ export function Game() {
 
   useEffect(() => {
     const active = localStorage.getItem(activeKey);
-    const savedCreature = localStorage.getItem('abyssiq-creature');
     try {
       const saved = JSON.parse(localStorage.getItem('abyssiq-audio') ?? 'null') as AudioSettings | null;
       if (saved && typeof saved.muted === 'boolean' &&
@@ -139,7 +141,6 @@ export function Game() {
         queueMicrotask(() => setAudio(saved));
       }
     } catch { /* Use default preferences when storage is invalid. */ }
-    if (savedCreature) queueMicrotask(() => setCreature(savedCreature));
     const savedContrast = localStorage.getItem('abyssiq-contrast') === 'true';
     const savedScale = localStorage.getItem('abyssiq-text') === 'large' ? 'large' : 'normal';
     document.documentElement.dataset.contrast = String(savedContrast);
@@ -399,7 +400,12 @@ export function Game() {
           <ul>{CHARACTERS.map((item) => <li key={item.name}><button
             disabled={item.days > (profile?.longest ?? 0)}
             aria-pressed={unlockedCharacter(creature, profile?.longest ?? 0).name === item.name}
-            onClick={() => { setCreature(item.name); localStorage.setItem('abyssiq-creature', item.name); }}>
+            onClick={() => {
+              void fetch('/api/profile', { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ character: item.name }) })
+                .then((response) => { if (!response.ok) throw new Error('Could not select this character.'); setCreature(item.name); })
+                .catch((reason: Error) => setError(reason.message));
+            }}>
             {item.name}{item.days > (profile?.longest ?? 0) ? ` · ${item.days}-day streak` : ''}
           </button> {item.description}</li>)}</ul></>}
         {page === 'settings' && <><h1>Settings</h1><label><input type="checkbox" checked={reduced} onChange={(event) => {

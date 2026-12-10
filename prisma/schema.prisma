@@ -11,6 +11,7 @@ model Player {
   id        String   @id @default(uuid())
   createdAt DateTime @default(now())
   dives     Dive[]
+  character String   @default("Pip")
 }
 
 model Question {
@@ -146,6 +147,7 @@ model UserProfile {
   passwordHash String
   playerId     String   @unique
   role         String   @default("player")
+  discoverable Boolean  @default(false)
   createdAt    DateTime @default(now())
 }
 
@@ -174,4 +176,31 @@ model RateBucket {
 
   @@id([key, window])
   @@index([window])
+}
+
+model FriendBlock {
+  ownerId   String
+  targetId  String
+  createdAt DateTime @default(now())
+
+  @@id([ownerId, targetId])
+  @@index([targetId])
+}
+
+model SocialReport {
+  reporterId String
+  targetId   String
+  createdAt  DateTime @default(now())
+
+  @@id([reporterId, targetId])
+}
+
+model RoomInvitation {
+  senderId   String
+  receiverId String
+  roomCode   String
+  createdAt  DateTime @default(now())
+
+  @@id([senderId, receiverId, roomCode])
+  @@index([receiverId, createdAt])
 }

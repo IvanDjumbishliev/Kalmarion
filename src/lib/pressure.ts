@@ -12,6 +12,7 @@ const REWARD = 180;
 type Participant = {
   id: string;
   name: string;
+  character?: string;
   ready: boolean;
   lives: number;
   meter: number;
@@ -37,8 +38,8 @@ type Command =
   | { action: 'ready' | 'start' | 'heartbeat' | 'rematch' | 'leave'; code: string }
   | { action: 'answer'; code: string; answer: string; turn: string };
 
-function participant(id: string, name: string, now: number): Participant {
-  return { id, name, ready: false, lives: 3, meter: 0, seen: now };
+function participant(id: string, name: string, now: number, character?: string): Participant {
+  return { id, name, character, ready: false, lives: 3, meter: 0, seen: now };
 }
 
 async function newQuestion(tx: Prisma.TransactionClient, state: State, now: number) {
@@ -74,8 +75,8 @@ function nextHolder(state: State) {
 function view(code: string, state: State, player: string, now: number) {
   return {
     code, phase: state.phase, host: state.host === player,
-    players: state.players.map(({ name, id, ready, lives, meter, seen }) =>
-      ({ name, id: state.players.findIndex((entry) => entry.id === id), ready, lives, meter,
+    players: state.players.map(({ name, id, ready, lives, meter, seen, character }) =>
+      ({ name, character: character ?? 'Pip', id: state.players.findIndex((entry) => entry.id === id), ready, lives, meter,
         online: now - seen < ACTIVE_WINDOW, you: id === player, holding: id === state.holder, winner: id === state.winner })),
     prompt: state.prompt, used: state.used, event: state.event, yourTurn: state.holder === player,
     turn: state.phase === 'match' ? state.turn : undefined,
@@ -111,10 +112,12 @@ async function step(tx: Prisma.TransactionClient, code: string, state: State, no
 
 export async function pressure(player: string, command: Command): Promise<RoomView> {
   if (command.action === 'create' || command.action === 'start') await dailyQuestions(utcDay());
+  const diver = command.action === 'join' || command.action === 'create'
+    ? await db.player.findUnique({ where: { id: player }, select: { character: true } }) : null;
   if (command.action === 'create') {
     const now = Date.now();
     const state: State = {
-      phase: 'lobby', host: player, players: [participant(player, command.name, now)],
+      phase: 'lobby', host: player, players: [participant(player, command.name, now, diver?.character)],
       holder: null, deadline: null, version: null, prompt: '', used: [], winner: null, event: '',
     };
     const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -140,7 +143,7 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
     let member = state.players.find(({ id }) => id === player);
     if (!member && command.action === 'join') {
       if (state.phase !== 'lobby' || state.players.length >= 12) throw new DiveError('This room is unavailable to new players.', 409);
-      member = participant(player, command.name, now);
+      member = participant(player, command.name, now, diver?.character);
       state.players.push(member);
     }
     if (!member) throw new DiveError('Join this room first.', 403);
