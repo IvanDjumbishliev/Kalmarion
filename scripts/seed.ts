@@ -14,23 +14,26 @@ async function seed() {
   const existing = new Map((await db.question.findMany({
     select: { id: true, versions: { orderBy: { revision: 'desc' }, take: 1, select: { revision: true } } },
   })).map((question) => [question.id, question.versions[0]?.revision]));
-  const starterIds = new Set(starterCatalog.map(({ id }) => id));
-  for (const [index, item] of bank.entries()) {
+  const revised = new Set([
+    ...starterCatalog.map(({ id }) => id), 'dex-gen-1', 'dex-type-poison',
+    'dex-ability-poison-point', 'dex-ability-rivalry',
+  ]);
+  for (const item of bank) {
     const { id, prompt, sources, answers, ...metadata } = item;
     const revision = existing.get(id);
-    // Starter questions predate provenance and were reviewed in revision 2.
-    if (revision !== undefined && !(starterIds.has(id) && revision === 1)) continue;
+    const currentRevision = revised.has(id) ? 2 : 1;
+    if (revision !== undefined && revision >= currentRevision) continue;
     const versioned = {
-      revision: index < starterCatalog.length ? 2 : 1,
+      revision: currentRevision,
       prompt, sources,
       answers: { create: answers.map(({ canonical, aliases, points }) => ({
         canonical, normalized: normalize(canonical), points,
         aliases: { create: aliases.map((alias) => ({ normalized: normalize(alias) })) },
       })) },
     };
-    if (revision === 1) {
+    if (existing.has(id)) {
       await db.questionVersion.upsert({
-        where: { questionId_revision: { questionId: id, revision: 2 } }, update: {},
+        where: { questionId_revision: { questionId: id, revision: currentRevision } }, update: {},
         create: { questionId: id, ...versioned },
       });
     } else {

@@ -16,7 +16,7 @@ export const ZONES = [
 ];
 
 export function normalize(text: string) {
-  return text.toLowerCase().normalize('NFKD').replace(/\p{M}/gu, '')
+  return text.toLowerCase().replaceAll('♀', 'female').replaceAll('♂', 'male').normalize('NFKD').replace(/\p{M}/gu, '')
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 

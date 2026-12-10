@@ -19,7 +19,7 @@ def rows(name):
 
 
 def normal(value):
-    return "".join(char for char in unicodedata.normalize("NFKD", value.lower()) if char.isalnum())
+    return "".join(char for char in unicodedata.normalize("NFKD", value.lower().replace("♀", "female").replace("♂", "male")) if char.isalnum())
 
 
 def slug(value):
@@ -124,7 +124,9 @@ pokemon_icons = ("Pikachu Charizard Mewtwo Bulbasaur Charmander Squirtle Eevee D
 
 
 def poke_pool(ids):
-    return [pokenames[key] for key in sorted(set(ids) & pokenames.keys(),
+    alternatives = {"Nidoran♀": ["Nidoran F"], "Nidoran♂": ["Nidoran M"], "Farfetch’d": ["Farfetchd"],
+                    "Mr. Mime": ["Mister Mime"], "Mime Jr.": ["Mime Junior"]}
+    return [[pokenames[key], *alternatives.get(pokenames[key], [])] for key in sorted(set(ids) & pokenames.keys(),
             key=lambda key: (pokenames[key] not in pokemon_icons, int(species[key]["generation_id"]), int(key)))]
 
 
