@@ -139,3 +139,34 @@ test('registration migrates a guest dive and protects it after sign-out', async 
   await page.context().addCookies([guestCookie]);
   expect((await page.request.post('/api/dive', { data: { action: 'resume', id: dive.id } })).status()).toBe(404);
 });
+
+test('only the first daily completion counts for standings and streaks', async ({ request }) => {
+  for (const competitive of [true, false]) {
+    const start = await request.post('/api/dive', { data: { action: 'start', mode: 'daily' } });
+    let dive: DiveView = await start.json();
+    for (let index = 0; index < 7; index++) {
+      const round = await db.round.findUniqueOrThrow({ where: { id: dive.active!.id },
+        include: { version: { include: { answers: true } } } });
+      const best = round.version.answers.find(({ points }) => points === 100)!.canonical;
+      const response = await request.post('/api/dive', {
+        data: { action: 'submit', id: dive.id, roundId: dive.active!.id, answer: best },
+      });
+      expect(response.ok()).toBe(true);
+      dive = await response.json();
+      if (!dive.completed) {
+        const following = await request.post('/api/dive', { data: { action: 'next', id: dive.id } });
+        dive = await following.json();
+      }
+    }
+    expect(dive.completed).toBe(true);
+    expect(dive.score).toBe(700);
+    expect(dive.competitive).toBe(competitive);
+  }
+  const profile = await (await request.get('/api/profile')).json();
+  expect(profile.streak).toBe(1);
+  expect(profile.games).toBe(2);
+  expect(profile.dailyScore).toBe(700);
+  expect(profile.rarity[100]).toBe(14);
+  const standings = await (await request.get('/api/leaderboard?scope=daily')).json();
+  expect(standings.filter(({ name }: { name: string }) => name === 'You')).toHaveLength(1);
+});
