@@ -6,14 +6,14 @@ test('complete seven rounds and immediately replay on a responsive screen', asyn
   await page.goto('/');
   await page.getByRole('button', { name: 'Endless Ocean' }).click();
   for (let round = 1; round <= 7; round++) {
-    await expect(page.getByText(`QUESTION ${round} / 7`)).toBeVisible();
+    await expect(page.getByText(`${String(round).padStart(2, '0')} / 07`)).toBeVisible();
     await page.getByRole('button', { name: 'Skip', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Incorrect +0' })).toBeVisible();
     await page.getByRole('button', { name: round === 7 ? 'See results' : 'Next question' }).click();
   }
-  await expect(page.getByRole('heading', { name: '0 / 700' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: '0 m' })).toBeVisible();
   await page.getByRole('button', { name: 'Dive Again' }).click();
-  await expect(page.getByText('QUESTION 1 / 7')).toBeVisible();
+  await expect(page.getByText('01 / 07')).toBeVisible();
   expect(await page.locator('main').evaluate((element) => element.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 
@@ -53,12 +53,14 @@ test('two independent players share a Pressure Party match and reconnect', async
     const host = await first.newPage();
     const joiner = await second.newPage();
     await Promise.all([host.goto('/'), joiner.goto('/')]);
+    await host.getByRole('button', { name: 'Open navigation' }).click();
     await host.getByRole('button', { name: 'Pressure Party' }).click();
     await host.getByLabel('Display name').fill('Reef');
     await host.getByRole('button', { name: 'Create room' }).click();
     const room = host.getByText(/^Room [A-Z2-9]{6}$/i);
     await expect(room).toBeVisible();
     const code = (await room.textContent())!.split(' ').at(-1)!;
+    await joiner.getByRole('button', { name: 'Open navigation' }).click();
     await joiner.getByRole('button', { name: 'Pressure Party' }).click();
     await joiner.getByLabel('Display name').fill('Coral');
     await joiner.getByLabel('Room code').fill(code);
@@ -71,6 +73,7 @@ test('two independent players share a Pressure Party match and reconnect', async
     await expect(host.getByText(/Holding pressure/)).toHaveCount(1);
     await expect(joiner.getByText(/Holding pressure/)).toHaveCount(1);
     await joiner.reload();
+    await joiner.getByRole('button', { name: 'Open navigation' }).click();
     await joiner.getByRole('button', { name: 'Pressure Party' }).click();
     await expect(joiner.getByText('Coral (you)')).toBeVisible();
     await expect(joiner.getByText(/Holding pressure/)).toHaveCount(1);
@@ -112,6 +115,7 @@ test('Pressure Party passes turns, deducts lives, eliminates a player, and recor
     await db.pressureRoom.update({ where: { code }, data: { state: { ...model, deadline: 0 } } });
     const page = await outsider.newPage();
     await page.goto('/');
+    await page.getByRole('button', { name: 'Open navigation' }).click();
     await page.getByRole('button', { name: 'Pressure Party' }).click();
     await page.getByLabel('Display name').fill('Coral');
     await page.getByLabel('Room code').fill(code);
@@ -128,17 +132,19 @@ test('registration migrates a guest dive and protects it after sign-out', async 
   const dive = await start.json() as DiveView;
   const guestCookie = (await page.context().cookies()).find(({ name }) => name === 'abyssiq-guest')!;
   const username = 'diver_' + Math.random().toString(36).slice(2, 10);
+  await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('button', { name: 'Create an account' }).click();
   await page.getByLabel('Username').fill(username);
   await page.getByLabel('Password').fill('A sufficiently long test passphrase');
   await page.getByRole('button', { name: 'Create account', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Think rarer. Dive deeper.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AbyssIQ' })).toBeVisible();
   expect((await page.request.post('/api/dive', { data: { action: 'resume', id: dive.id } })).ok()).toBe(true);
+  await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('button', { name: 'Account' }).click();
   await expect(page.getByRole('heading', { name: username })).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await expect(page.getByRole('heading', { name: 'Think rarer. Dive deeper.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AbyssIQ' })).toBeVisible();
   await page.context().addCookies([guestCookie]);
   expect((await page.request.post('/api/dive', { data: { action: 'resume', id: dive.id } })).status()).toBe(404);
 });
@@ -176,10 +182,11 @@ test('only the first daily completion counts for standings and streaks', async (
 
 test('Cosmic Depths starts a free seven-question expedition', async ({ page }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('button', { name: 'Expeditions' }).click();
   await page.getByRole('button', { name: 'Cosmic Depths' }).click();
   await expect(page.getByText('Cosmic Depths', { exact: true })).toBeVisible();
-  await expect(page.getByText('QUESTION 1 / 7')).toBeVisible();
+  await expect(page.getByText('01 / 07')).toBeVisible();
 });
 
 test('all twelve requested expeditions start with a full finite pool', async ({ request }) => {

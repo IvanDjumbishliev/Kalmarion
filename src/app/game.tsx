@@ -1,7 +1,10 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Ocean } from './ocean';
+import { OceanWorld } from './ocean-world';
+import { PipSprite, TitleMark } from './dive-art';
+import { DiveInstructions, DiveNavigation } from './dive-navigation';
+import { metres, metresPerPoint, oceanZone, type Descent } from '../lib/depth';
 import { StreakCalendar } from './streak-calendar';
 import { PixelCreature } from './pixel-creature';
 import { ExpeditionList } from './expedition-list';
@@ -10,8 +13,10 @@ import { Account } from './account';
 import { Friends, Leaderboard } from './community';
 import { applyAudio, cue, defaultAudio, prepareAudio, rarityCue, type AudioSettings } from '../lib/audio';
 import { CHARACTERS, unlockedCharacter } from '../lib/characters';
-import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
+import { challengeNumber, TIERS, rarityFor } from '../lib/scoring';
 import type { DiveView, Mode } from '../lib/dives';
+
+type DiveSequence = Descent & { round: DiveView['results'][number] };
 
 interface Profile {
   today: string;
@@ -43,6 +48,11 @@ const activeKey = 'abyssiq-active';
 
 export function Game() {
   const [game, setGame] = useState<DiveView | null>(null);
+  const [sequence, setSequence] = useState<DiveSequence | null>(null);
+  const [descending, setDescending] = useState(false);
+  const [personalBest, setPersonalBest] = useState(false);
+  const bestBefore = useRef<number | null>(null);
+  const pageRef = useRef('menu');
   const [profile, setProfile] = useState<Profile>();
   const [page, setPage] = useState('menu');
   const [invitedCode, setInvitedCode] = useState('');
@@ -107,12 +117,12 @@ export function Game() {
     setCreature(state.character);
   }
 
-  function show(state: DiveView) {
+  function show(state: DiveView, foreground = true) {
     clockOffset.current = state.now - Date.now();
     setSeconds(state.active ? Math.max(0, Math.ceil((state.active.deadline - state.now) / 1000)) : 0);
     setGame(state);
     setAnswer(state.active?.draft ?? '');
-    setPage('game');
+    if (foreground) setPage('game');
     if (state.completed) {
       localStorage.removeItem(activeKey);
       void refreshProfile().catch(() => undefined);
@@ -131,11 +141,21 @@ export function Game() {
       if ('action' in command && command.action === 'resume') await flushDraft();
       const state = await send(command);
       setReviewLast(state.completed && !!game?.active);
-      if (game?.active && !state.active && state.id === game.id) {
-        const points = state.results.at(-1)?.points;
-        cue(rarityCue[points ?? 0], audioRef.current);
+      const result = state.results.at(-1);
+      const finishedRound = game?.active && result?.id === game.active.id && state.id === game.id;
+      if (finishedRound && result) {
+        const quiet = reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const duration = quiet ? 0 : result.points ? 630 + result.points * 9 : 360;
+        setSequence({ from: game.score * metresPerPoint, to: state.score * metresPerPoint,
+          start: performance.now(), duration, round: result });
+        setDescending(duration > 0);
+        if (!duration) cue(result.scoringVersion === 1 && result.points === 15 ? 'surface' : rarityCue[result.points], audioRef.current);
+        if (state.completed) setPersonalBest(bestBefore.current !== null && state.score > bestBefore.current);
+      } else {
+        setSequence(null);
+        setDescending(false);
       }
-      show(state);
+      show(state, !finishedRound || pageRef.current === 'game');
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Connection lost. Try again.');
     } finally {
@@ -143,6 +163,18 @@ export function Game() {
       setBusy(false);
     }
   }
+
+  useEffect(() => { pageRef.current = page; }, [page]);
+
+  useEffect(() => {
+    if (!sequence || !descending) return;
+    const finish = window.setTimeout(() => {
+      setDescending(false);
+      const { points, scoringVersion } = sequence.round;
+      cue(scoringVersion === 1 && points === 15 ? 'surface' : rarityCue[points], audioRef.current);
+    }, Math.max(0, sequence.start + sequence.duration - performance.now()));
+    return () => clearTimeout(finish);
+  }, [sequence, descending]);
 
   useEffect(() => {
     const active = localStorage.getItem(activeKey);
@@ -222,6 +254,8 @@ export function Game() {
     prepareAudio(audioRef.current);
     cue('start', audioRef.current);
     setNotice('');
+    bestBefore.current = profile?.best ?? null;
+    setPersonalBest(false);
     void act({ action: 'start', mode, pack, date });
   }
 
@@ -235,8 +269,10 @@ export function Game() {
   }
 
   function menu() {
-    localStorage.removeItem(activeKey);
-    setGame(null);
+    if (game?.completed) {
+      localStorage.removeItem(activeKey);
+      setGame(null);
+    }
     setPage('menu');
     setInvitedCode('');
     setError('');
@@ -251,7 +287,7 @@ export function Game() {
   });
   const score = game?.score ?? 0;
   const currentTitle = game?.pack ?? (game ? modes[game.mode as Mode] : '');
-  const summary = game && `ABYSSIQ — ${currentTitle}${game.day ? ' #' + challengeNumber(game.day) : ''}\n\n🌊 ${score}/700\n${game.results.map((result) => TIERS[result.points].symbol).join(' ')}\n\nDepth: ${ZONES[zoneIndex(score)]}\n\nThink rarer. Dive deeper.`;
+  const summary = game && `ABYSSIQ — ${currentTitle}${game.day ? ' #' + challengeNumber(game.day) : ''}\n\n🌊 ${score}/700\n${game.results.map((result) => rarityFor(result.points, result.scoringVersion).symbol).join(' ')}\n\nDepth: ${oceanZone(score * metresPerPoint)}\n\nThink rarer. Dive deeper.`;
 
   async function share(native: boolean) {
     if (!summary) return;
@@ -266,57 +302,66 @@ export function Game() {
     }
   }
 
-  return <>
-    <header className="bar">
-      <button className="wordmark" onClick={menu} disabled={busy}>ABYSS<span>IQ</span></button>
-      <nav aria-label="Main navigation">
-        <button onClick={() => setPage('account')} disabled={busy || page === 'game'}>Account</button>
-        <button onClick={() => setPage('stats')} disabled={busy || page === 'game'}>Stats</button>
-        <button onClick={() => setPage('settings')} disabled={busy || page === 'game'}>Settings</button>
-      </nav>
-    </header>
+  const diver = unlockedCharacter(creature, profile?.longest ?? 0).name;
+  const depth = page === 'game' ? score * metresPerPoint : page === 'pressure' ? 350 : 0;
+  const narration = sequence?.round;
+  const rarity = latest && rarityFor(latest.points, latest.scoringVersion);
+  const travelLabel = narration?.submitted || (narration?.expired ? 'Time expired' : 'No answer');
+  const skin = descending ? '#9cd9cb' : rarity?.color ?? '#8ee2c1';
+
+  return <div className="game-shell" data-screen={page} data-quiet={reduced}>
+    <OceanWorld depth={depth} descent={page === 'game' && descending ? sequence : null}
+      reduced={reduced} instruments={page === 'game'} />
+    <DiveNavigation go={setPage} home={menu} resume={!!game && !game.completed} inDive={page === 'game'}
+      muted={audio.muted} sound={() => {
+        prepareAudio(audioRef.current);
+        updateAudio({ ...audio, muted: !audio.muted });
+      }} />
     <main>
       {error && <p role="alert" className="error">{error}</p>}
-      {page === 'menu' && <>
-        <section className="hero">
-          <Ocean hero score={0} reduced={reduced} creature={unlockedCharacter(creature, profile?.longest ?? 0).name} />
-          <div className="hero-copy">
-            <h1>Think rarer.<br />Dive deeper.</h1>
-            <p>Find uncommon answers to seven timed questions. Play as often as you like, for free.</p>
-            <div className="buttons">
-              <button className="primary" disabled={busy} onClick={() => play('daily')}>Daily Descent</button>
-              <button disabled={busy} onClick={() => play('endless')}>Endless Ocean</button>
-            </div>
-            {profile && <p className="daily-meta">Daily #{challengeNumber(profile.today)} · Resets in {reset}
-              {profile.dailyScore !== undefined && ` · Your score ${profile.dailyScore}/700`}</p>}
-          </div>
-        </section>
-        <nav className="mode-list" aria-label="Explore AbyssIQ">
-          <button onClick={() => setPage('pressure')}>Pressure Party <span>↗</span></button>
-          <button onClick={() => setPage('expeditions')}>Expeditions <span>↗</span></button>
-          <button onClick={() => setPage('archive')}>Dive Log <span>↗</span></button>
-          <button onClick={() => setPage('leaderboard')}>Leaderboards <span>↗</span></button>
-          <button onClick={() => setPage('characters')}>Characters <span>↗</span></button>
-          <button onClick={() => setPage('friends')}>Friends <span>↗</span></button>
-        </nav>
-      </>}
-      {page === 'game' && game && <>
-        <div className="game-top"><p className="eyebrow">{currentTitle}{game.day && ` #${challengeNumber(game.day)}`}</p>
-          <div className="buttons"><strong>{score} / 700 pts</strong><button className="plain" aria-pressed={audio.muted} onClick={() => {
-            prepareAudio(audioRef.current);
-            updateAudio({ ...audio, muted: !audio.muted });
-          }}>{audio.muted ? 'Unmute' : 'Mute'}</button><button className="plain" disabled={busy} onClick={menu}>Exit</button></div>
+      {page === 'menu' && <section className="title-screen">
+        <div className="title-lockup">
+          <TitleMark />
+          <p>Rare-answer diving</p>
         </div>
-        <div className="game-grid">
-          <section className="game-panel">
-            {round ? <>
-              <div className="round-meta"><span>QUESTION {round.number} / 7</span><strong data-time={seconds <= 5 ? 'urgent' : seconds <= 10 ? 'warning' : 'normal'}>{seconds}s</strong></div>
+        <div className="title-mascot">
+          {diver === 'Pip' ? <PipSprite pose="swim" /> : <PixelCreature name={diver} />}
+          <span className="mascot-ripple" aria-hidden="true" />
+        </div>
+        <div className="title-actions">
+          {game && !game.completed && <button className="dive-action resume-action" onClick={() => setPage('game')}>Resume dive</button>}
+          <button className="dive-action primary" disabled={busy} onClick={() => play('daily')}>
+            <span aria-hidden="true">▼</span> Daily Descent
+          </button>
+          <button className="dive-action" disabled={busy} onClick={() => play('endless')}>
+            <span aria-hidden="true">∞</span> Endless Ocean
+          </button>
+          {profile && <p className="daily-meta">Dive {String(challengeNumber(profile.today)).padStart(3, '0')} <span>·</span> Reset {reset}
+            {profile.dailyScore !== undefined && ` · Personal ${profile.dailyScore}/700`}</p>}
+          <DiveInstructions />
+        </div>
+      </section>}
+      {page === 'game' && game && <>
+        <div className="dive-hud">
+          <span>{currentTitle}</span>
+          <strong>{descending && sequence ? sequence.from / metresPerPoint : score} <small>/ 700</small></strong>
+        </div>
+        <div className="dive-play" style={{ '--rarity': skin } as React.CSSProperties} data-tier={descending ? undefined : latest?.points}>
+          <div className="dive-companion" data-descent={descending}>
+            {diver === 'Pip' ? <PipSprite pose={descending ? 'descent' : latest?.points === 100 ? 'celebrate' : 'idle'} />
+              : <PixelCreature name={diver} />}
+            {descending && <span className="answer-in-water" data-testid="descending-answer">{travelLabel}</span>}
+          </div>
+          <section className="dive-readout" aria-busy={busy || descending}>
+            {descending && <div className="descent-status" role="status"><span>Descent in progress</span></div>}
+            {!descending && (round ? <>
+              <div className="round-meta"><span data-testid="round-counter" aria-label={`Question ${round.number} of 7`}>{String(round.number).padStart(2, '0')} / 07</span><strong data-time={seconds <= 5 ? 'urgent' : seconds <= 10 ? 'warning' : 'normal'}>{seconds}s</strong></div>
               <progress max="25" value={seconds} aria-label="Seconds remaining" />
               <p className="eyebrow">{round.category}</p>
               <h1>{round.prompt}</h1>
               <form onSubmit={submit}>
                 <label htmlFor="answer">Your answer</label>
-                <input ref={field} id="answer" value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0}
+                <input ref={field} id="answer" enterKeyHint="send" autoCapitalize="none" spellCheck={false} value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0}
                   onChange={(event) => draft(event.target.value)} />
                 <div className="buttons">
                   <button className="primary" disabled={busy || !answer.trim() || !seconds}>Submit</button>
@@ -326,26 +371,31 @@ export function Game() {
                 </div>
               </form>
             </> : game.completed && !reviewLast ? <>
-              <p className="eyebrow">Dive complete {game.competitive ? '· Ranked daily' : game.mode === 'daily' ? '· Practice' : ''}</p>
-              <h1>{score} <small>/ 700</small></h1>
-              <p>{ZONES[zoneIndex(score)]} · {game.results.filter((result) => result.points).length} correct · {game.results.filter((result) => !result.points).length} incorrect</p>
+              <p className="eyebrow">Dive report {game.competitive ? '· Ranked daily' : game.mode === 'daily' ? '· Practice' : ''}</p>
+              <h1 className="report-depth" data-testid="report-depth">{metres.format(score * metresPerPoint)} <small>m</small></h1>
+              <p className="report-score">{score} / 700 points {personalBest && <strong>· Personal best</strong>}</p>
+              <p>{oceanZone(score * metresPerPoint)} · {game.results.filter((result) => result.points).length} correct · {game.results.filter((result) => !result.points).length} incorrect</p>
               <p>Average rarity score {Math.round(score / 7)} pts · Best answer {Math.max(...game.results.map((result) => result.points))} pts</p>
               {game.competitive && profile?.percentile != null && <p>Scored above {profile.percentile}% of today’s other ranked divers.</p>}
-              <div className="symbols" aria-label="Rarity breakdown">{game.results.map((result) => <span key={result.id} aria-label={TIERS[result.points].name}>{TIERS[result.points].symbol}</span>)}</div>
+              <div className="symbols" aria-label="Rarity breakdown">{game.results.map((result) => <span key={result.id} aria-label={rarityFor(result.points, result.scoringVersion).name}>{rarityFor(result.points, result.scoringVersion).symbol}</span>)}</div>
               <div className="buttons">
                 <button className="primary" disabled={busy} onClick={() => play(game.mode as Mode, game.pack ?? undefined, game.day ?? undefined)}>Dive Again</button>
                 <button onClick={() => void share(true)}>Share results</button>
                 <button onClick={() => void share(false)}>Copy results</button>
+                <button type="button" onClick={menu}>Return to Menu</button>
               </div>
               {game.results.map((result) => <details key={result.id}><summary>{result.prompt} · {result.points} pts</summary>
-                <p>{result.submitted || 'No answer'} · {TIERS[result.points].name}</p>
+                <p>{result.submitted || 'No answer'} · {rarityFor(result.points, result.scoringVersion).name}</p>
                 <p>Uncharted: {result.uncharted}</p>
+                {result.examples.length > 0 && <p>Also accepted: {result.examples.join(', ')}</p>}
                 {result.fact && <p>{result.fact}</p>}
               </details>)}
-            </> : null}
-            {!round && (!game.completed || reviewLast) && latest && <>
+            </> : null)}
+            {!descending && !round && (!game.completed || reviewLast) && latest && <>
               <p className="eyebrow">QUESTION {latest.number} / 7 {latest.expired && '· TIME EXPIRED'}</p>
-              <h1 style={{ color: TIERS[latest.points].color }}>{TIERS[latest.points].name} <small>+{latest.points}</small></h1>
+              <h1 className="rarity-reveal">{rarity?.name} <small>+{latest.points}</small></h1>
+              {rarity?.name === 'Overthought' && <p>A clever choice that often comes to mind.</p>}
+              {latest.points > 0 && <p className="earned-depth">+{metres.format(latest.points * metresPerPoint)} m</p>}
               <p>{latest.submitted ? `You answered ${latest.submitted}.` : 'No answer submitted.'}</p>
               {latest.canonical && <p>Accepted as <strong>{latest.canonical}</strong></p>}
               {latest.fact && <p>{latest.fact}</p>}
@@ -364,7 +414,6 @@ export function Game() {
             </>}
             {notice && <p role="status">{notice}</p>}
           </section>
-          <Ocean score={score} points={latest?.points} reduced={reduced} creature={unlockedCharacter(creature, profile?.longest ?? 0).name} />
         </div>
       </>}
       {page === 'pressure' && <Party back={menu} invitedCode={invitedCode} audio={audio} />}
@@ -459,6 +508,5 @@ export function Game() {
           </details></>}
       </section>}
     </main>
-    <footer>ABYSSIQ <span>·</span> Curated rarity trivia</footer>
-  </>;
+  </div>;
 }

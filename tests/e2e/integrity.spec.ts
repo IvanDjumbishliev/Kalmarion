@@ -27,13 +27,13 @@ test('daily restart resumes the original deadline and one concurrent answer scor
 test('a late guess scores zero and a new tab retains the original timer', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Endless Ocean' }).click();
-  await expect(page.getByText('QUESTION 1 / 7')).toBeVisible();
+  await expect(page.getByText('01 / 07')).toBeVisible();
   const id = await page.evaluate(() => localStorage.getItem('abyssiq-active'));
   expect(id).toBeTruthy();
   const resume = () => page.request.post('/api/dive', { data: { action: 'resume', id } });
   const before: DiveView = await (await resume()).json();
   await page.reload();
-  await expect(page.getByText('QUESTION 1 / 7')).toBeVisible();
+  await expect(page.getByText('01 / 07')).toBeVisible();
   const after: DiveView = await (await resume()).json();
   expect(after.active?.deadline).toBe(before.active?.deadline);
   const round = await db.round.update({ where: { id: after.active!.id }, data: { deadline: new Date(0) },
@@ -63,18 +63,16 @@ test('an offline host hands the room to the connected player', async ({ browser,
   } finally { await first.close(); await second.close(); }
 });
 
-test('all six scoring outcomes accumulate authoritatively in a single dive', async ({ request }) => {
-  const versions = await db.answer.groupBy({ by: ['versionId', 'points'], where: { points: { gt: 0 } } });
-  const grouped = new Map<string, number>();
-  for (const { versionId } of versions) grouped.set(versionId, (grouped.get(versionId) ?? 0) + 1);
-  const target = [...grouped.entries()].find(([, tiers]) => tiers === 5)?.[0];
-  expect(target).toBeTruthy();
+test('all seven scoring outcomes accumulate authoritatively in a single dive', async ({ request }) => {
+  const available = await db.answer.findMany({ where: { version: { scoringVersion: 2 } },
+    distinct: ['points'], select: { versionId: true, points: true, canonical: true } });
   let dive: DiveView = await (await request.post('/api/dive', { data: { action: 'start', mode: 'endless' } })).json();
   let total = 0;
-  for (const points of [0, 15, 35, 60, 85, 100, 0]) {
-    const round = await db.round.update({ where: { id: dive.active!.id }, data: { versionId: target },
-      include: { version: { include: { answers: true } } } });
-    const answer = points ? round.version.answers.find((item) => item.points === points)!.canonical : '!!!';
+  for (const points of [0, 10, 15, 30, 60, 85, 100]) {
+    const target = points ? available.find((item) => item.points === points) : available[0];
+    expect(target, 'catalog tier ' + points).toBeDefined();
+    const round = await db.round.update({ where: { id: dive.active!.id }, data: { versionId: target!.versionId } });
+    const answer = points ? target!.canonical : '!!!';
     const submitted = await request.post('/api/dive', {
       data: { action: 'submit', id: dive.id, roundId: round.id, answer, score: 700, points: 100 },
     });
@@ -85,7 +83,7 @@ test('all six scoring outcomes accumulate authoritatively in a single dive', asy
     if (!dive.completed) dive = await (await request.post('/api/dive', { data: { action: 'next', id: dive.id } })).json();
   }
   expect(dive.completed).toBe(true);
-  expect(dive.score).toBe(295);
+  expect(dive.score).toBe(300);
 });
 
 test('the last available answer awards an earned life and starts a fresh prompt', async ({ browser, baseURL }) => {

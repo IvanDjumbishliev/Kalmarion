@@ -1,7 +1,6 @@
 'use client';
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Ocean } from './ocean';
 import { PixelCreature } from './pixel-creature';
 import { cue, defaultAudio, prepareAudio, type AudioSettings } from '../lib/audio';
 import type { RoomView } from '../lib/pressure';
@@ -80,7 +79,7 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
     } finally { sending.current = false; setPending(false); }
   }
 
-  return <section className="game-grid">
+  return <section className="party-play">
     <div className="game-panel">
       <button className="plain" onClick={back}>← Menu</button>
       <h1>Pressure Party</h1>
@@ -136,7 +135,9 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
         {room.phase !== 'match' && <button className="plain" onClick={() => void send('leave')} disabled={pending}>Leave room</button>}
       </>}
     </div>
-    <Ocean score={room?.phase === 'match' ? 350 : 100}
-      creature={room?.players.find(({ holding }) => holding)?.character ?? room?.players.find(({ you }) => you)?.character} />
+    <div className="party-companion">
+      <PixelCreature name={room?.players.find(({ holding }) => holding)?.character ??
+        room?.players.find(({ you }) => you)?.character ?? 'Pip'} />
+    </div>
   </section>;
 }

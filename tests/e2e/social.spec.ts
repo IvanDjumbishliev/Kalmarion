@@ -8,11 +8,12 @@ async function register(page: Page) {
   const username = 'diver_' + randomUUID().slice(0, 8);
   expect((await page.request.post('/api/account', { data: { username, password, migrate: false } })).ok()).toBe(true);
   await page.goto('/');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByLabel('Username').fill(username);
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Think rarer. Dive deeper.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'AbyssIQ' })).toBeVisible();
   expect(await (await page.request.get('/api/account')).json()).toMatchObject({ username, discoverable: false });
   return username;
 }
@@ -37,6 +38,7 @@ test('friends opt into discovery, invite privately, and can revoke access by blo
     expect((await change(b, 'accept', sender.id)).ok()).toBe(true);
     const room = await (await a.request.post('/api/pressure', { data: { action: 'create', name: 'Jelly' } })).json();
     expect((await change(a, 'invite', contact.id, room.code)).ok()).toBe(true);
+    await b.getByRole('button', { name: 'Open navigation' }).click();
     await b.getByRole('button', { name: 'Friends' }).click();
     await expect(b.getByText(alice + ' invited you to Pressure Party')).toBeVisible();
     await b.getByRole('button', { name: 'Join lobby' }).click();
