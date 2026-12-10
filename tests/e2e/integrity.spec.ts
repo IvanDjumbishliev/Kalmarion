@@ -87,3 +87,35 @@ test('all six scoring outcomes accumulate authoritatively in a single dive', asy
   expect(dive.completed).toBe(true);
   expect(dive.score).toBe(295);
 });
+
+test('the last available answer awards an earned life and starts a fresh prompt', async ({ browser, baseURL }) => {
+  const first = await browser.newContext({ baseURL });
+  const second = await browser.newContext({ baseURL });
+  try {
+    const post = async (context: typeof first, data: object) => {
+      const response = await context.request.post('/api/pressure', { data });
+      expect(response.ok()).toBe(true);
+      return response.json();
+    };
+    const { code } = await post(first, { action: 'create', name: 'Current' });
+    await post(second, { action: 'join', name: 'Tide', code });
+    await post(first, { action: 'ready', code });
+    await post(second, { action: 'ready', code });
+    const running = await post(first, { action: 'start', code });
+    const room = await db.pressureRoom.findUniqueOrThrow({ where: { code } });
+    const state = room.state as { version: string; holder: string; players: { id: string; meter: number }[] };
+    const answers = await db.answer.findMany({ where: { versionId: state.version } });
+    const rarest = answers.find(({ points }) => points === 100)!;
+    state.players.find(({ id }) => id === state.holder)!.meter = 100;
+    await db.pressureRoom.update({ where: { code },
+      data: { state: { ...state, used: answers.filter(({ id }) => id !== rarest.id).map(({ canonical }) => canonical) } } });
+    const result = await post(running.yourTurn ? first : second,
+      { action: 'answer', code, turn: running.turn, answer: rarest.canonical });
+    expect(result.players.find(({ you }: { you: boolean }) => you)).toMatchObject({ lives: 4, meter: 20 });
+    expect(result.prompt).not.toBe(running.prompt);
+    expect(result.used).toEqual([]);
+    expect(result.turn).not.toBe(running.turn);
+    expect(result.yourTurn).toBe(false);
+    expect(result.deadline).toBeUndefined();
+  } finally { await first.close(); await second.close(); }
+});
