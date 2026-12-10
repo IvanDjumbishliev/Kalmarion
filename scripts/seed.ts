@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
-import { questions } from '../game/questions.mjs';
+import { questions } from './legacy-questions.mjs';
+import { scienceQuestions } from './science';
 import { normalize } from '../src/lib/scoring';
 
 const db = new PrismaClient();
@@ -30,17 +31,27 @@ const stateQuestions = letters.flatMap((letter) => {
     prompt: `Name a U.S. state that contains the letter ${letter.toUpperCase()}.`,
     category: 'Geography',
     subcategory: 'United States',
-    sources: ['https://www.census.gov/library/reference/code-lists/ansi.html'],
+    sources: ['https://www.census.gov/library/reference/code-lists/ansi/ansi-codes-for-states.html'],
     answers: match,
   }] : [];
 });
 
+const referenceByQuestion: Partial<Record<number, string>> = {
+  1: 'https://iupac.org/what-we-do/periodic-table-of-elements/',
+  4: 'https://science.nasa.gov/solar-system/planets/',
+  9: 'https://iupac.org/what-we-do/periodic-table-of-elements/',
+  13: 'https://science.nasa.gov/jupiter/jupiter-moons/',
+  16: 'https://science.nasa.gov/solar-system/planets/',
+  17: 'https://main.un.org/securitycouncil/en/content/current-members',
+};
+
 const bank = [
   ...questions.map((question, index) => ({
     ...question, id: 'original-' + (index + 1), category: categories[index],
-    subcategory: categories[index], sources: [],
+    subcategory: categories[index], sources: [referenceByQuestion[index + 1]].filter((source): source is string => !!source),
   })),
   ...stateQuestions,
+  ...scienceQuestions,
 ];
 
 async function seed() {
