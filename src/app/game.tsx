@@ -22,6 +22,15 @@ interface Profile {
   best: number;
   average: number;
   points: number;
+  answered: number;
+  correct: number;
+  accuracy: number;
+  rarity: Record<string, number>;
+  favorite?: string;
+  strongest?: string;
+  dailyScore?: number;
+  percentile: number | null;
+  multiplayer: { games: number; wins: number };
 }
 
 const modes = { daily: 'Daily Descent', endless: 'Endless Ocean', archive: 'Dive Log', expedition: 'Expedition' };
@@ -33,6 +42,7 @@ export function Game() {
   const [page, setPage] = useState('menu');
   const [answer, setAnswer] = useState('');
   const [seconds, setSeconds] = useState(25);
+  const [reset, setReset] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [reviewLast, setReviewLast] = useState(false);
@@ -132,6 +142,17 @@ export function Game() {
     });
   // Restore a saved dive once on page load.
   // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    const update = () => {
+      const remaining = Math.max(0, Math.ceil((Date.parse(new Date().toISOString().slice(0, 10)) + 86_400_000 - Date.now()) / 1000));
+      setReset([Math.floor(remaining / 3600), Math.floor(remaining / 60) % 60, remaining % 60]
+        .map((value) => String(value).padStart(2, '0')).join(':'));
+    };
+    queueMicrotask(update);
+    const interval = setInterval(update, 1000);
+    return () => clearInterval(interval);
   }, []);
 
   const round = game?.active;
@@ -235,6 +256,8 @@ export function Game() {
               <button className="primary" disabled={busy} onClick={() => play('daily')}>Daily Descent</button>
               <button disabled={busy} onClick={() => play('endless')}>Endless Ocean</button>
             </div>
+            {profile && <p className="daily-meta">Daily #{challengeNumber(profile.today)} · Resets in {reset}
+              {profile.dailyScore !== undefined && ` · Your score ${profile.dailyScore}/700`}</p>}
           </div>
         </section>
         <nav className="mode-list" aria-label="Explore AbyssIQ">
@@ -274,7 +297,9 @@ export function Game() {
             </> : game.completed && !reviewLast ? <>
               <p className="eyebrow">Dive complete {game.competitive ? '· Ranked daily' : game.mode === 'daily' ? '· Practice' : ''}</p>
               <h1>{score} <small>/ 700</small></h1>
-              <p>{ZONES[zoneIndex(score)]} · {game.results.filter((result) => result.points).length} correct</p>
+              <p>{ZONES[zoneIndex(score)]} · {game.results.filter((result) => result.points).length} correct · {game.results.filter((result) => !result.points).length} incorrect</p>
+              <p>Average rarity score {Math.round(score / 7)} pts · Best answer {Math.max(...game.results.map((result) => result.points))} pts</p>
+              {game.competitive && profile?.percentile != null && <p>Scored above {profile.percentile}% of today’s other ranked divers.</p>}
               <div className="symbols" aria-label="Rarity breakdown">{game.results.map((result) => <span key={result.id} aria-label={TIERS[result.points].name}>{TIERS[result.points].symbol}</span>)}</div>
               <div className="buttons">
                 <button className="primary" disabled={busy} onClick={() => play(game.mode as Mode, game.pack ?? undefined, game.day ?? undefined)}>Dive Again</button>
@@ -327,7 +352,17 @@ export function Game() {
             <div><dt>Completed</dt><dd>{profile.games}</dd></div><div><dt>Best score</dt><dd>{profile.best}</dd></div>
             <div><dt>Average</dt><dd>{profile.average}</dd></div><div><dt>Daily streak</dt><dd>{profile.streak}</dd></div>
             <div><dt>Longest streak</dt><dd>{profile.longest}</dd></div><div><dt>Total points</dt><dd>{profile.points}</dd></div>
+            <div><dt>Correct answers</dt><dd>{profile.correct} / {profile.answered}</dd></div><div><dt>Accuracy</dt><dd>{profile.accuracy}%</dd></div>
+            <div><dt>Party wins</dt><dd>{profile.multiplayer.wins} / {profile.multiplayer.games}</dd></div>
           </dl>
+          {profile.favorite && <p>Most played: {profile.favorite} · Strongest category: {profile.strongest}</p>}
+          {profile.answered > 0 && <><h2>Answer rarity</h2><ul className="rarity-chart">
+            {(Object.keys(TIERS).map(Number) as (keyof typeof TIERS)[]).map((points) => <li key={points}>
+              <span>{TIERS[points].name}</span><meter min={0} max={profile.answered} value={profile.rarity[points] ?? 0} />
+              <strong>{profile.rarity[points] ?? 0}</strong>
+            </li>)}
+          </ul></>}
+          {profile.days.length > 0 && <details><summary>Daily completion dates</summary><p>{profile.days.join(' · ')}</p></details>}
           {profile.history.length > 0 && <><h2>Recent dives</h2><ul>{profile.history.map((item) => <li key={item.id}>
             <button disabled={busy} onClick={() => void act({ action: 'resume', id: item.id })}>{item.pack ?? modes[item.mode as Mode]} · {item.score} pts</button>
           </li>)}</ul></>}

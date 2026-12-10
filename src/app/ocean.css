@@ -98,3 +98,7 @@ select { margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .2
 .ocean[data-points="85"] .rays { background-color: #ac87ff20; }
 .ocean[data-points="100"] .rays { background-color: #ffd66b22; }
 .ocean[data-points="100"] .bubble { background: #ffd66b; animation-duration: 6s; }
+.hero-copy .daily-meta { margin-block: .75rem 0; font-size: .75rem; font-family: ui-monospace, monospace; }
+.rarity-chart { list-style: none; padding: 0; }
+.rarity-chart li { display: grid; grid-template-columns: 6rem 1fr 2rem; align-items: center; gap: .55rem; }
+.rarity-chart meter { width: 100%; }
