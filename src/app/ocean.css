@@ -86,3 +86,5 @@ footer span { color: var(--cyan); }
 .party-roster { padding: 0; list-style: none; }
 .party-roster li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .3rem 1rem; border-bottom: 1px solid var(--edge); padding-block: .4rem; }
 .party-roster span { color: var(--muted); }
+textarea { display: block; width: 100%; margin-block: .5rem; border: 1px solid var(--edge); border-radius: .25rem; padding: .6rem; background: var(--bg); font: .9rem ui-monospace, monospace; }
+.secondary-page h2 { font-size: 1.15rem; font-weight: 750; margin-top: 1.25rem; }

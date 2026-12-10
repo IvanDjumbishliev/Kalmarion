@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
 import { Party } from './party';
+import { Account } from './account';
 import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
 import type { DiveView, Mode } from '../lib/dives';
 
@@ -163,6 +164,7 @@ export function Game() {
     <header className="bar">
       <button className="wordmark" onClick={menu} disabled={busy}>ABYSS<span>IQ</span></button>
       <nav aria-label="Main navigation">
+        <button onClick={() => setPage('account')} disabled={busy || page === 'game'}>Account</button>
         <button onClick={() => setPage('stats')} disabled={busy || page === 'game'}>Stats</button>
         <button onClick={() => setPage('settings')} disabled={busy || page === 'game'}>Settings</button>
       </nav>
@@ -248,7 +250,8 @@ export function Game() {
         </div>
       </>}
       {page === 'pressure' && <Party back={menu} />}
-      {page !== 'menu' && page !== 'game' && page !== 'pressure' && <section className="game-panel secondary-page">
+      {page === 'account' && <Account back={menu} />}
+      {page !== 'menu' && page !== 'game' && page !== 'pressure' && page !== 'account' && <section className="game-panel secondary-page">
         <button className="plain" onClick={menu}>← Menu</button>
         {page === 'expeditions' && <><h1>Expeditions</h1><p>Choose a category for a seven-question dive.</p>
           <div className="mode-list">{profile?.packs.map((pack) => <button key={pack} disabled={busy} onClick={() => play('expedition', pack)}>{pack} <span>↗</span></button>)}</div></>}
