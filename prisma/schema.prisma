@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Player {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now())
+  dives     Dive[]
+}
+
+model Question {
+  id          String            @id
+  category    String
+  subcategory String
+  difficulty  String
+  published   Boolean           @default(true)
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  versions    QuestionVersion[]
+
+  @@index([published, category])
+}
+
+model QuestionVersion {
+  id         String   @id @default(uuid())
+  questionId String
+  revision   Int
+  prompt     String
+  sources    String[]
+  createdAt  DateTime @default(now())
+  question   Question @relation(fields: [questionId], references: [id])
+  answers    Answer[]
+  rounds     Round[]
+  days       DailyQuestion[]
+
+  @@unique([questionId, revision])
+}
+
+model Answer {
+  id         String          @id @default(uuid())
+  versionId  String
+  canonical  String
+  normalized String
+  points     Int
+  fact       String?
+  version    QuestionVersion @relation(fields: [versionId], references: [id])
+  aliases    AnswerAlias[]
+
+  @@unique([versionId, normalized])
+}
+
+model AnswerAlias {
+  answerId   String
+  normalized String
+  answer     Answer @relation(fields: [answerId], references: [id], onDelete: Cascade)
+
+  @@id([answerId, normalized])
+}
+
+model Dive {
+  id          String   @id @default(uuid())
+  playerId    String
+  mode        String
+  pack        String?
+  day         String?
+  competitive Boolean  @default(false)
+  score       Int      @default(0)
+  startedAt   DateTime @default(now())
+  completedAt DateTime?
+  player      Player   @relation(fields: [playerId], references: [id])
+  rounds      Round[]
+
+  @@index([playerId, completedAt])
+  @@index([day, competitive, score])
+}
+
+model Round {
+  id          String          @id @default(uuid())
+  diveId      String
+  versionId   String
+  position    Int
+  deadline    DateTime?
+  draft       String          @default("")
+  submittedAt DateTime?
+  submission  String?
+  canonical   String?
+  points      Int?
+  expired     Boolean         @default(false)
+  dive        Dive            @relation(fields: [diveId], references: [id])
+  version     QuestionVersion @relation(fields: [versionId], references: [id])
+  reports     AnswerReport[]
+
+  @@unique([diveId, position])
+}
+
+model Daily {
+  day       String          @id
+  questions DailyQuestion[]
+}
+
+model DailyQuestion {
+  day       String
+  position  Int
+  versionId String
+  daily     Daily           @relation(fields: [day], references: [day])
+  version   QuestionVersion @relation(fields: [versionId], references: [id])
+
+  @@id([day, position])
+}
+
+model AnswerReport {
+  id        String   @id @default(uuid())
+  roundId   String   @unique
+  answer    String
+  createdAt DateTime @default(now())
+  round     Round    @relation(fields: [roundId], references: [id])
+}
