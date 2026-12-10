@@ -92,3 +92,4 @@ textarea { display: block; width: 100%; margin-block: .5rem; border: 1px solid v
 button[aria-pressed="true"] { border-color: var(--cyan); }
 .volume { max-width: 20rem; margin-top: .65rem; }
 .volume input[type="range"] { display: block; padding: 0; border: 0; accent-color: var(--cyan); }
+select { margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .25rem; padding: .5rem; background: var(--bg); color: var(--ink); }

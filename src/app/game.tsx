@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
 import { Party } from './party';
 import { Account } from './account';
+import { Friends, Leaderboard } from './community';
 import { applyAudio, cue, defaultAudio, prepareAudio, type AudioSettings } from '../lib/audio';
 import { CHARACTERS, unlockedCharacter } from '../lib/characters';
 import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
@@ -13,7 +14,6 @@ interface Profile {
   today: string;
   history: { id: string; mode: string; day: string | null; pack: string | null; score: number; competitive: boolean }[];
   archive: string[];
-  leaders: { name: string; score: number }[];
   packs: string[];
   days: string[];
   streak: number;
@@ -241,8 +241,9 @@ export function Game() {
           <button onClick={() => setPage('pressure')}>Pressure Party <span>↗</span></button>
           <button onClick={() => setPage('expeditions')}>Expeditions <span>↗</span></button>
           <button onClick={() => setPage('archive')}>Dive Log <span>↗</span></button>
-          <button onClick={() => setPage('leaderboard')}>Daily Leaderboard <span>↗</span></button>
+          <button onClick={() => setPage('leaderboard')}>Leaderboards <span>↗</span></button>
           <button onClick={() => setPage('characters')}>Characters <span>↗</span></button>
+          <button onClick={() => setPage('friends')}>Friends <span>↗</span></button>
         </nav>
       </>}
       {page === 'game' && game && <>
@@ -312,15 +313,15 @@ export function Game() {
       </>}
       {page === 'pressure' && <Party back={menu} />}
       {page === 'account' && <Account back={menu} />}
-      {page !== 'menu' && page !== 'game' && page !== 'pressure' && page !== 'account' && <section className="game-panel secondary-page">
+      {page === 'friends' && <Friends back={menu} />}
+      {page === 'leaderboard' && <Leaderboard back={menu} packs={profile?.packs ?? []} />}
+      {!['menu', 'game', 'pressure', 'account', 'friends', 'leaderboard'].includes(page) && <section className="game-panel secondary-page">
         <button className="plain" onClick={menu}>← Menu</button>
         {page === 'expeditions' && <><h1>Expeditions</h1><p>Choose a category for a seven-question dive.</p>
           <div className="mode-list">{profile?.packs.map((pack) => <button key={pack} disabled={busy} onClick={() => play('expedition', pack)}>{pack} <span>↗</span></button>)}</div></>}
         {page === 'archive' && <><h1>Dive Log</h1>{profile?.archive.length ? <ul>
           {profile.archive.map((day) => <li key={day}><button disabled={busy} onClick={() => play('archive', undefined, day)}>#{challengeNumber(day)} · {day}</button></li>)}
         </ul> : <p>No archived challenges yet.</p>}</>}
-        {page === 'leaderboard' && <><h1>Daily Leaderboard</h1>{profile?.leaders.length ? <ol>
-          {profile.leaders.map((leader, index) => <li key={index}>{leader.name} · {leader.score} pts</li>)}</ol> : <p>No ranked dives have been completed today.</p>}</>}
         {page === 'stats' && <><h1>Your dives</h1>{profile && <>
           <dl className="stats">
             <div><dt>Completed</dt><dd>{profile.games}</dd></div><div><dt>Best score</dt><dd>{profile.best}</dd></div>
