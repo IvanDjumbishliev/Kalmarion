@@ -13,7 +13,7 @@ export function Ocean({ score, points = 0, hero = false, reduced = false, creatu
   const preference = useReducedMotion();
   const quiet = reduced || preference;
   const character = unlockedCharacter(creature, Infinity);
-  return <div className={`ocean ${hero ? 'hero-ocean' : ''}`} data-reduced={quiet ? "true" : undefined} style={{ backgroundColor: water[zone] }}>
+  return <div className={`ocean ${hero ? 'hero-ocean' : ''}`} data-points={points} data-reduced={quiet ? "true" : undefined} style={{ backgroundColor: water[zone] }}>
     <div className="rays" aria-hidden="true" />
     <div className="shelf" aria-hidden="true" />
     {[0, 1, 2, 3, 4, 5, 6].map((bubble) => <i className="bubble" key={bubble}
