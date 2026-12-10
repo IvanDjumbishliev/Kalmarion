@@ -1,0 +1,30 @@
+import { z } from 'zod';
+import { DiveError, startDive, updateDive } from '../../../lib/dives';
+import { playerId } from '../../../lib/player';
+
+const id = z.uuid();
+const body = z.union([
+  z.object({ action: z.literal('start'), mode: z.enum(['endless', 'daily', 'archive', 'expedition']),
+    pack: z.string().max(80).optional(), date: z.iso.date().optional() }),
+  z.object({ action: z.enum(['resume', 'next']), id }),
+  z.object({ action: z.enum(['submit', 'draft', 'report']), id, roundId: id, answer: z.string().max(160) }),
+]);
+
+export async function POST(request: Request) {
+  const receivedAt = Date.now();
+  if (request.headers.get('sec-fetch-site') === 'cross-site') return Response.json({ error: 'Forbidden.' }, { status: 403 });
+  const input = body.safeParse(await request.json().catch(() => null));
+  if (!input.success) return Response.json({ error: 'Invalid dive action.' }, { status: 400 });
+  try {
+    const player = await playerId();
+    const command = input.data;
+    const state = command.action === 'start'
+      ? await startDive(player, command.mode, command.pack, command.date)
+      : await updateDive(player, command, receivedAt);
+    return Response.json(state);
+  } catch (error) {
+    if (error instanceof DiveError) return Response.json({ error: error.message }, { status: error.status });
+    console.error(error);
+    return Response.json({ error: 'The dive could not be updated. Try again.' }, { status: 503 });
+  }
+}
