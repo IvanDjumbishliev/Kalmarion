@@ -28,7 +28,7 @@ Open [localhost:3000](http://localhost:3000). The seed can run again safely. It 
 
 - **Daily Descent** opens the same frozen seven questions for everyone. The first completed attempt counts toward the daily leaderboard and streak. Subsequent attempts are practice. The challenge changes at midnight UTC.
 - **Endless Ocean** draws seven questions, prioritizing categories and prompts you have encountered less recently.
-- **Expeditions** draws from a single category. The starter bank supports Geography, Science, and Mathematics.
+- **Expeditions** offers Around the World, Scientific Frontier, Cosmic Depths, Number Sequences, and Random Knowledge.
 - **Dive Log** lets you replay earlier daily challenges that were generated or scheduled.
 - **Pressure Party** supports private rooms of 2–12 players. Create a room, share the six-character code, and have each player mark themselves ready. The host starts the match. A valid unused answer passes the turn. The holder loses a life on expiration, and the last surviving player wins.
 

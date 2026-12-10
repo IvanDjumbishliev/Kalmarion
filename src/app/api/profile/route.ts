@@ -1,3 +1,4 @@
+import { expeditions } from '../../../lib/expeditions';
 import { db } from '../../../lib/db';
 import { readPlayerId } from '../../../lib/player';
 import { utcDay } from '../../../lib/scoring';
@@ -9,7 +10,8 @@ export async function GET() {
     db.dive.findMany({ where: { playerId: guest, completedAt: { not: null } }, orderBy: { completedAt: 'desc' },
       take: 30, select: { id: true, mode: true, day: true, pack: true, score: true, competitive: true, completedAt: true } }),
     db.daily.findMany({ where: { day: { lt: today } }, orderBy: { day: 'desc' }, take: 90 }),
-    db.question.groupBy({ by: ['category'], where: { published: true }, _count: { _all: true } }),
+    Promise.all(Object.entries(expeditions).map(async ([name, filter]) =>
+      ({ name, count: await db.question.count({ where: { ...filter, published: true, versions: { some: {} } } }) }))),
     db.dive.aggregate({ where: { playerId: guest, completedAt: { not: null } },
       _count: true, _max: { score: true }, _avg: { score: true }, _sum: { score: true } }),
     db.dive.findMany({ where: { playerId: guest, competitive: true },
@@ -58,7 +60,7 @@ export async function GET() {
     today, history, percentile, dailyScore,
     rarity, answered, correct, accuracy: answered ? Math.round(correct * 100 / answered) : 0,
     favorite: categories[0]?.category, strongest, multiplayer: matches[0], archive: archive.map(({ day }) => day), streak, longest, days,
-    packs: packs.filter((pack) => pack._count._all >= 7).map(({ category }) => category),
+    packs: packs.filter(({ count }) => count >= 7).map(({ name }) => name),
     games: totals._count, best: totals._max.score ?? 0, average: Math.round(totals._avg.score ?? 0),
     points: totals._sum.score ?? 0,
   });

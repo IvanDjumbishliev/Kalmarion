@@ -1,6 +1,7 @@
 import { createHash, randomInt } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { db } from './db';
+import { expeditions } from './expeditions';
 import { matchAnswer, ROUND_COUNT, ROUND_DURATION, utcDay, type Points } from './scoring';
 
 export class DiveError extends Error {
@@ -68,9 +69,9 @@ async function dailyQuestions(day: string) {
   return daily.questions.map(({ versionId }) => versionId);
 }
 
-async function latestQuestions(category?: string) {
+async function latestQuestions(filter?: Prisma.QuestionWhereInput) {
   const questions = await db.question.findMany({
-    where: { published: true, ...(category ? { category } : {}) },
+    where: { published: true, ...filter },
     include: { versions: { orderBy: { revision: 'desc' }, take: 1, select: { id: true, questionId: true } } },
   });
   return questions.flatMap(({ category, versions }) => versions.map((version) => ({ ...version, category })));
@@ -82,12 +83,15 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
   if (mode === 'archive' && (!day || day >= today || !(await db.daily.findUnique({ where: { day } })))) {
     throw new DiveError('That archived challenge is unavailable.', 404);
   }
-  if (mode === 'expedition' && !pack) throw new DiveError('Choose an expedition.');
+  const filter = mode === 'expedition' && pack
+    ? Object.hasOwn(expeditions, pack) ? expeditions[pack] : { category: pack }
+    : undefined;
+  if (mode === 'expedition' && !filter) throw new DiveError('Choose an expedition.');
   let versions: string[];
   if (day) versions = await dailyQuestions(day);
   else {
     const [bank, recent] = await Promise.all([
-      latestQuestions(mode === 'expedition' ? pack : undefined),
+      latestQuestions(filter),
       db.round.findMany({
         where: { dive: { playerId: player }, deadline: { not: null } },
         orderBy: { deadline: 'desc' }, take: 14, select: { version: { select: { questionId: true } } },

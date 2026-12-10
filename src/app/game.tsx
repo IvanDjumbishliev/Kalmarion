@@ -357,7 +357,11 @@ export function Game() {
       {!['menu', 'game', 'pressure', 'account', 'friends', 'leaderboard'].includes(page) && <section className="game-panel secondary-page">
         <button className="plain" onClick={menu}>← Menu</button>
         {page === 'expeditions' && <><h1>Expeditions</h1><p>Choose a category for a seven-question dive.</p>
-          <div className="mode-list">{profile?.packs.map((pack) => <button key={pack} disabled={busy} onClick={() => play('expedition', pack)}>{pack} <span>↗</span></button>)}</div></>}
+          <div className="expedition-list">{profile?.packs.map((pack, index) => <button key={pack} disabled={busy}
+            onClick={() => play('expedition', pack)}>
+            <Ocean hero score={(index + 1) * 100} reduced={reduced} />
+            <strong>{pack}</strong><span aria-hidden="true">↗</span>
+          </button>)}</div></>}
         {page === 'archive' && <><h1>Dive Log</h1>
           <label htmlFor="archive-search">Search by date or challenge number</label>
           <input id="archive-search" value={archiveQuery} onChange={(event) => setArchiveQuery(event.target.value)} />

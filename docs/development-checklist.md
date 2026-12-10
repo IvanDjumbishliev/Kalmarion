@@ -3,7 +3,7 @@
 - [x] Next.js App Router, strict TypeScript, PostgreSQL, Prisma migration, and repeatable seed.
 - [x] Seven-question gameplay, authoritative timers, validation, six rarity tiers, and unlimited replay.
 - [x] Original Pip artwork, eight depth zones, responsive layouts, and motion and audio settings.
-- [x] Daily Descent, Endless Ocean, three category expeditions, Dive Log, and spoiler-free sharing.
+- [x] Daily Descent, Endless Ocean, five expeditions, Dive Log, and spoiler-free sharing.
 - [x] Guest play, account migration, streaks, cosmetic characters, persistent statistics, and database-backed leaderboards.
 - [x] Private friend requests and friends leaderboard.
 - [x] Pressure Party with shared rooms, hidden pressure timer, duplicate detection, lives, elimination, reconnection, and rematches.
