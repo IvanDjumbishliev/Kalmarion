@@ -98,3 +98,135 @@ progress { width: 100%; height: 0.45rem; accent-color: var(--accent); }
 #results li:last-child { border-bottom: 0; }
 #results p { margin: 0.25rem 0 0; overflow-wrap: anywhere; }
 footer { margin-bottom: 2rem; font-size: 0.85rem; }
+
+:root {
+  background: #09182e;
+  color: #eaf5fa;
+  --accent: #ffcb82;
+  --muted: #b6cddd;
+  --line: #395570;
+}
+
+.masthead strong, .eyebrow, #timer, #depth {
+  font-family: ui-monospace, monospace;
+}
+
+main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 0.62fr);
+  gap: 1rem;
+  align-items: start;
+}
+
+.panel {
+  background: #112840;
+  padding: clamp(1.25rem, 4vw, 2.5rem);
+}
+
+input { background: #09182e; }
+button.secondary:hover { background: #1b3852; }
+
+.dive {
+  background: #0d2038;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  overflow: hidden;
+}
+
+.depth-readout {
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+}
+
+#depth {
+  font-size: 1.8rem;
+  color: var(--accent);
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.water {
+  --descent: 0%;
+  position: relative;
+  height: 23rem;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 22% 12%, #ddffffa8 0 1px, transparent 2px) 0 0 / 47px 59px,
+    radial-gradient(circle at 76% 34%, #b4eafc7d 0 1px, transparent 2px) 0 0 / 71px 83px,
+    linear-gradient(#269aaa, #12537b 28%, #101e43 62%, #05091a);
+}
+
+.surface {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 2rem;
+  background: linear-gradient(165deg, #a4ffef70, transparent 55%);
+}
+
+.depth-mark {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed #eaf5fa54;
+  padding: 0.2rem 0.55rem 0 0;
+  text-align: right;
+  font: 0.65rem ui-monospace, monospace;
+}
+
+.mark-one { top: 29%; }
+.mark-two { top: 57%; }
+.mark-three { top: 86%; }
+
+.swimmer {
+  position: absolute;
+  inset: 1.1rem 40% 1.1rem 25%;
+  pointer-events: none;
+}
+
+.submersible {
+  position: absolute;
+  top: var(--descent);
+  left: 0;
+  width: 3.1rem;
+  height: 1.4rem;
+  border: 3px solid #59364f;
+  border-radius: 30% 42% 42% 30%;
+  background: #ffab7b;
+  box-shadow: inset 0 -4px #d56274;
+  transition: top 750ms ease;
+  animation: drift 2.4s ease-in-out infinite;
+}
+
+.submersible::before {
+  content: "";
+  position: absolute;
+  inset: 0.1rem auto 0.1rem -0.55rem;
+  width: 0.5rem;
+  background: #ffc78f;
+  box-shadow: 0 0 0 2px #59364f;
+}
+
+.porthole {
+  position: absolute;
+  top: 0.12rem;
+  right: 0.35rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border: 2px solid #59364f;
+  border-radius: 50%;
+  background: #b9fff4;
+}
+
+@keyframes drift {
+  0%, 100% { transform: translateY(-50%) rotate(-4deg); }
+  50% { transform: translateY(calc(-50% + 4px)) rotate(4deg); }
+}
+
+@media (max-width: 40rem) {
+  main { grid-template-columns: minmax(0, 1fr); margin-top: 1rem; }
+  .water { height: 12rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .submersible { animation: none; transition: none; transform: translateY(-50%); }
+}

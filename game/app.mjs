@@ -1,3 +1,4 @@
+import { depthZone, maxDepth, metresPerPoint, rarityLabel } from './dive.mjs';
 import { questions } from './questions.mjs';
 import { drawQuestions, scoreAnswer, secondsPerQuestion } from './rules.mjs';
 
@@ -26,16 +27,26 @@ byId('best').textContent = best;
 
 let run = [];
 let results = [];
+let total = 0;
 let deadline;
 let clock;
 
 function start() {
   run = drawQuestions(questions, run);
   results = [];
+  total = 0;
+  updateDepth();
   intro.hidden = true;
   summary.hidden = true;
   round.hidden = false;
   showQuestion();
+}
+
+function updateDepth() {
+  const depth = total * metresPerPoint;
+  byId('zone').textContent = depthZone(depth);
+  byId('depth').textContent = `${depth.toLocaleString('en')} m`;
+  byId('water').style.setProperty('--descent', `${100 * depth / maxDepth}%`);
 }
 
 function showQuestion() {
@@ -70,13 +81,15 @@ function finishQuestion(reason) {
   const submitted = reason === 'answer' ? answer.value.trim() : '';
   const points = scoreAnswer(question, submitted);
   results.push({ question, submitted, points, reason });
+  total += points;
+  if (points) updateDepth();
   form.hidden = true;
   feedback.hidden = false;
 
   const messages = {
     timeout: 'Time’s up',
     skip: 'Skipped',
-    answer: points ? 'Correct' : 'Answer not recognized',
+    answer: rarityLabel(points),
   };
   outcome.textContent = `${messages[reason]} · +${points} points`;
   byId('example').textContent = `100-point answer: ${question.answers.at(-1)[0]}`;
@@ -85,7 +98,6 @@ function finishQuestion(reason) {
 }
 
 function showSummary() {
-  const total = results.reduce((sum, result) => sum + result.points, 0);
   if (total > best) {
     best = total;
     byId('best').textContent = best;

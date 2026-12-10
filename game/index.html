@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#172623">
+  <meta name="theme-color" content="#09182e">
   <title>Long Shot — Unlimited rare-answer trivia</title>
   <link rel="stylesheet" href="./style.css">
   <script type="module" src="./app.mjs"></script>
@@ -15,10 +15,10 @@
   </header>
   <main>
     <section id="intro" class="panel">
-      <p class="eyebrow">Unlimited trivia</p>
+      <p class="eyebrow">Unlimited dives</p>
       <h1>Think of a rarer answer.</h1>
-      <p class="lede">Seven questions. 25 seconds each. The less obvious your correct answer, the more points you score.</p>
-      <button id="start" type="button">Start a game <span aria-hidden="true">→</span></button>
+      <p class="lede">Seven questions. 25 seconds each. Give an uncommon correct answer to dive deeper.</p>
+      <button id="start" type="button">Start a dive <span aria-hidden="true">→</span></button>
     </section>
     <section id="round" class="panel" hidden>
       <div class="status">
@@ -47,6 +47,19 @@
       <button id="replay" type="button">Play again <span aria-hidden="true">→</span></button>
       <ol id="results"></ol>
     </section>
+    <aside class="dive" aria-label="Dive progress">
+      <div class="depth-readout">
+        <p id="zone" class="eyebrow">Sunlit waters</p>
+        <p id="depth" role="status">0 m</p>
+      </div>
+      <div id="water" class="water" aria-hidden="true">
+        <span class="surface"></span>
+        <span class="depth-mark mark-one">2,000 m</span>
+        <span class="depth-mark mark-two">4,000 m</span>
+        <span class="depth-mark mark-three">6,000 m</span>
+        <div class="swimmer"><span class="submersible"><span class="porthole"></span></span></div>
+      </div>
+    </aside>
   </main>
   <footer>Rarity scores use fixed, curated rankings.</footer>
 </body>
