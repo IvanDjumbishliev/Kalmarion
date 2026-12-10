@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
+import { PixelCreature } from './pixel-creature';
 import type { RoomView } from '../lib/pressure';
 
 const roomKey = 'abyssiq-pressure-room';
@@ -90,7 +91,8 @@ export function Party({ back }: { back: () => void }) {
           }}>Copy room code</button>}</div>
         {notice && <p role="status">{notice}</p>}
         <ol className="party-roster">{room.players.map((player) => <li key={player.id}>
-          <strong>{player.name}{player.you && ' (you)'}</strong>
+          <strong className="party-diver"><PixelCreature name={player.character} />
+            {player.name}{player.you && ' (you)'}</strong>
           <span>{room.phase === 'lobby' ? (player.ready ? 'Ready' : 'Waiting') : `${player.lives} lives`}
           {!player.online ? ' · Offline' : ''}{player.holding && ' · Holding pressure'}{player.winner && ' · Winner'}</span>
         </li>)}</ol>
@@ -120,6 +122,7 @@ export function Party({ back }: { back: () => void }) {
         {room.phase !== 'match' && <button className="plain" onClick={() => void send('leave')} disabled={pending}>Leave room</button>}
       </>}
     </div>
-    <Ocean score={room?.phase === 'match' ? 350 : 100} />
+    <Ocean score={room?.phase === 'match' ? 350 : 100}
+      creature={room?.players.find(({ holding }) => holding)?.character ?? room?.players.find(({ you }) => you)?.character} />
   </section>;
 }

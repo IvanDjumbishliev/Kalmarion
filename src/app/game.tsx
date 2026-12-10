@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
+import { PixelCreature } from './pixel-creature';
 import { ExpeditionList } from './expedition-list';
 import { Party } from './party';
 import { Account } from './account';
@@ -397,7 +398,7 @@ export function Game() {
           </li>)}</ul></>}
         </>}</>}
         {page === 'characters' && <><h1>Characters</h1>
-          <ul>{CHARACTERS.map((item) => <li key={item.name}><button
+          <ul className="character-list">{CHARACTERS.map((item) => <li key={item.name}><button
             disabled={item.days > (profile?.longest ?? 0)}
             aria-pressed={unlockedCharacter(creature, profile?.longest ?? 0).name === item.name}
             onClick={() => {
@@ -406,8 +407,10 @@ export function Game() {
                 .then((response) => { if (!response.ok) throw new Error('Could not select this character.'); setCreature(item.name); })
                 .catch((reason: Error) => setError(reason.message));
             }}>
-            {item.name}{item.days > (profile?.longest ?? 0) ? ` · ${item.days}-day streak` : ''}
-          </button> {item.description}</li>)}</ul></>}
+            <PixelCreature name={item.name} label={false} />
+            <strong>{item.name}</strong>
+            <small>{item.days > (profile?.longest ?? 0) ? `Locked · ${item.days}-day streak` : 'Unlocked'}</small>
+          </button><p>{item.description}</p></li>)}</ul></>}
         {page === 'settings' && <><h1>Settings</h1><label><input type="checkbox" checked={reduced} onChange={(event) => {
           setReduced(event.target.checked);
           localStorage.setItem('abyssiq-reduced', String(event.target.checked));

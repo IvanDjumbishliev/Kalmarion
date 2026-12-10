@@ -131,3 +131,28 @@ select { margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .2
   filter: drop-shadow(0 0 .45rem color-mix(in srgb, var(--pack-color) 45%, transparent));
 }
 .expedition-tile small { color: var(--muted); line-height: 1.3; }
+.seabed { position: absolute; inset: auto 0 0; width: 100%; height: 28%; }
+.reef.far { fill: #0a263e; opacity: .8; }
+.reef.near { fill: #071629; }
+.reef.glow { fill: #38e6af; opacity: .35; }
+.ocean[data-zone="0"] .reef.glow, .ocean[data-zone="1"] .reef.glow { opacity: .8; }
+.ocean[data-zone="3"] .reef.glow, .ocean[data-zone="4"] .reef.glow { fill: #af89ff; opacity: .8; }
+.ocean[data-zone="5"] .reef.far, .ocean[data-zone="6"] .reef.far, .ocean[data-zone="7"] .reef.far { fill: #050c1b; }
+.ocean[data-zone="7"] .reef.glow { fill: #ffd66b; opacity: 1; }
+.creature-light { filter: drop-shadow(0 0 .65rem var(--glow)); }
+.pixel-creature { display: inline-block; vertical-align: middle; }
+.pip[data-creature="Finley"], .pip[data-creature="Snapclaw"] { animation: dart 2.4s steps(6, end) infinite; }
+.pip[data-creature="Voidfin"], .pip[data-creature="Abysswyrm"] { animation: glide 3.8s ease-in-out infinite; }
+.pip[data-creature="Inkwisp"], .pip[data-creature="Glimmerjaw"] { animation: pulse-fins 2.8s ease-in-out infinite; }
+.pip[data-creature="Prism"], .pip[data-creature="Relic"] { animation: twinkle 4s ease-in-out infinite; }
+@keyframes dart { 50% { transform: translate(13%, -10%) rotate(-5deg); } }
+@keyframes glide { 50% { transform: translate(-11%, 9%) rotate(9deg); } }
+@keyframes pulse-fins { 50% { transform: translateY(10%) scale(.91, 1.10); } }
+@keyframes twinkle { 50% { transform: rotate(12deg) translateY(-5%); opacity: .74; } }
+.party-diver { display: inline-flex; gap: .55rem; align-items: center; }
+.party-diver svg { width: 1.7rem; }
+.character-list { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .75rem; }
+.character-list button { width: 100%; display: grid; justify-items: center; min-height: 7rem; }
+.character-list svg { width: 3rem; }
+.character-list p { font-size: .85rem; color: var(--muted); }
+.ocean[data-reduced="true"] .pip { animation: none; }
