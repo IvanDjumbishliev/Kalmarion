@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
 import { Party } from './party';
 import { Account } from './account';
+import { applyAudio, cue, defaultAudio, prepareAudio, type AudioSettings } from '../lib/audio';
 import { CHARACTERS, unlockedCharacter } from '../lib/characters';
 import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
 import type { DiveView, Mode } from '../lib/dives';
@@ -34,14 +35,30 @@ export function Game() {
   const [seconds, setSeconds] = useState(25);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [reviewLast, setReviewLast] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [creature, setCreature] = useState('Pip');
+  const [audio, setAudio] = useState(defaultAudio);
+  const audioRef = useRef(defaultAudio);
   const requestLock = useRef(false);
   const expiredRound = useRef('');
   const clockOffset = useRef(0);
   const field = useRef<HTMLInputElement>(null);
   const outgoingDrafts = useRef(Promise.resolve());
+  const queuedDraft = useRef<{ action: string; id: string; roundId: string; answer: string } | null>(null);
+  const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function flushDraft() {
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    const command = queuedDraft.current;
+    queuedDraft.current = null;
+    if (command) {
+      outgoingDrafts.current = outgoingDrafts.current.then(async () => { await send(command); })
+        .catch(() => undefined);
+    }
+    return outgoingDrafts.current;
+  }
 
   async function send(command: object) {
     const response = await fetch('/api/dive', {
@@ -77,9 +94,16 @@ export function Game() {
     requestLock.current = true;
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      await outgoingDrafts.current;
-      show(await send(command));
+      if ('action' in command && command.action === 'resume') await flushDraft();
+      const state = await send(command);
+      setReviewLast(state.completed && !!game?.active);
+      if (game?.active && !state.active && state.id === game.id) {
+        const points = state.results.at(-1)?.points;
+        cue(points === 100 ? 'uncharted' : points === 85 ? 'abyssal' : points ? 'correct' : 'wrong', audioRef.current);
+      }
+      show(state);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Connection lost. Try again.');
     } finally {
@@ -91,6 +115,14 @@ export function Game() {
   useEffect(() => {
     const active = localStorage.getItem(activeKey);
     const savedCreature = localStorage.getItem('abyssiq-creature');
+    try {
+      const saved = JSON.parse(localStorage.getItem('abyssiq-audio') ?? 'null') as AudioSettings | null;
+      if (saved && typeof saved.muted === 'boolean' &&
+        [saved.master, saved.music, saved.effects].every((level) => Number.isFinite(level) && level >= 0 && level <= 1)) {
+        audioRef.current = saved;
+        queueMicrotask(() => setAudio(saved));
+      }
+    } catch { /* Use default preferences when storage is invalid. */ }
     if (savedCreature) queueMicrotask(() => setCreature(savedCreature));
     if (localStorage.getItem('abyssiq-reduced') === 'true') queueMicrotask(() => setReduced(true));
     void refreshProfile().then(() => active ? send({ action: 'resume', id: active }) : null)
@@ -105,10 +137,13 @@ export function Game() {
     if (!round || !game) return;
     if (window.matchMedia('(pointer: fine)').matches) field.current?.focus();
     const id = game.id;
+    let last = 25;
     function tick() {
       if (!round) return;
       const remaining = Math.max(0, Math.ceil((round.deadline - Date.now() - clockOffset.current) / 1000));
       setSeconds(remaining);
+      if (remaining === 5 && last > 5) cue('warning', audioRef.current);
+      last = remaining;
       if (!remaining && expiredRound.current !== round.id && !requestLock.current) {
         expiredRound.current = round.id;
         void act({ action: 'resume', id });
@@ -123,19 +158,32 @@ export function Game() {
   function draft(value: string) {
     setAnswer(value);
     if (!game || !round) return;
-    const command = { action: 'draft', id: game.id, roundId: round.id, answer: value };
-    outgoingDrafts.current = outgoingDrafts.current.then(async () => { await send(command); })
-      .catch(() => undefined);
+    queuedDraft.current = { action: 'draft', id: game.id, roundId: round.id, answer: value };
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    draftTimer.current = setTimeout(() => void flushDraft(), seconds <= 2 ? 0 : 125);
+  }
+
+  function updateAudio(settings: AudioSettings) {
+    audioRef.current = settings;
+    setAudio(settings);
+    localStorage.setItem('abyssiq-audio', JSON.stringify(settings));
+    applyAudio(settings);
   }
 
   function play(mode: Mode, pack?: string, date?: string) {
+    prepareAudio(audioRef.current);
+    cue('start', audioRef.current);
     setNotice('');
     void act({ action: 'start', mode, pack, date });
   }
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (round && game && answer.trim()) void act({ action: 'submit', id: game.id, roundId: round.id, answer });
+    if (round && game && answer.trim()) {
+      prepareAudio(audioRef.current);
+      cue('submit', audioRef.current);
+      void act({ action: 'submit', id: game.id, roundId: round.id, answer });
+    }
   }
 
   function menu() {
@@ -197,7 +245,10 @@ export function Game() {
       </>}
       {page === 'game' && game && <>
         <div className="game-top"><p className="eyebrow">{currentTitle}{game.day && ` #${challengeNumber(game.day)}`}</p>
-          <div className="buttons"><strong>{score} / 700 pts</strong><button className="plain" disabled={busy} onClick={menu}>Exit</button></div>
+          <div className="buttons"><strong>{score} / 700 pts</strong><button className="plain" aria-pressed={audio.muted} onClick={() => {
+            prepareAudio(audioRef.current);
+            updateAudio({ ...audio, muted: !audio.muted });
+          }}>{audio.muted ? 'Unmute' : 'Mute'}</button><button className="plain" disabled={busy} onClick={menu}>Exit</button></div>
         </div>
         <div className="game-grid">
           <section className="game-panel">
@@ -217,7 +268,7 @@ export function Game() {
                     : { action: 'resume', id: game.id })}>{seconds ? 'Skip' : 'Check result'}</button>
                 </div>
               </form>
-            </> : game.completed ? <>
+            </> : game.completed && !reviewLast ? <>
               <p className="eyebrow">Dive complete {game.competitive ? '· Ranked daily' : game.mode === 'daily' ? '· Practice' : ''}</p>
               <h1>{score} <small>/ 700</small></h1>
               <p>{ZONES[zoneIndex(score)]} · {game.results.filter((result) => result.points).length} correct</p>
@@ -233,7 +284,7 @@ export function Game() {
                 {result.fact && <p>{result.fact}</p>}
               </details>)}
             </> : null}
-            {!round && !game.completed && latest && <>
+            {!round && (!game.completed || reviewLast) && latest && <>
               <p className="eyebrow">QUESTION {latest.number} / 7 {latest.expired && '· TIME EXPIRED'}</p>
               <h1 style={{ color: TIERS[latest.points].color }}>{TIERS[latest.points].name} <small>+{latest.points}</small></h1>
               <p>{latest.submitted ? `You answered ${latest.submitted}.` : 'No answer submitted.'}</p>
@@ -242,7 +293,10 @@ export function Game() {
               <p>Other answers: {latest.examples.join(', ')}</p>
               <p>Uncharted: <strong>{latest.uncharted}</strong></p>
               <div className="buttons">
-                <button className="primary" disabled={busy} onClick={() => void act({ action: 'next', id: game.id })}>Next question</button>
+                <button className="primary" disabled={busy} onClick={() => {
+                  if (game.completed) setReviewLast(false);
+                  else void act({ action: 'next', id: game.id });
+                }}>{game.completed ? 'See results' : 'Next question'}</button>
                 {latest.points === 0 && latest.submitted && <button onClick={() => {
                   void send({ action: 'report', id: game.id, roundId: latest.id, answer: latest.submitted })
                     .then(() => setNotice('Answer reported.')).catch(() => setNotice('Could not send report.'));
@@ -285,7 +339,18 @@ export function Game() {
         {page === 'settings' && <><h1>Settings</h1><label><input type="checkbox" checked={reduced} onChange={(event) => {
           setReduced(event.target.checked);
           localStorage.setItem('abyssiq-reduced', String(event.target.checked));
-        }} /> Reduce motion</label></>}
+        }} /> Reduce motion</label>
+          <label><input type="checkbox" checked={audio.muted} onChange={(event) => {
+            prepareAudio(audioRef.current);
+            updateAudio({ ...audio, muted: event.target.checked });
+          }} /> Mute audio</label>
+          {(['master', 'music', 'effects'] as const).map((setting) => <label key={setting} className="volume">
+            {setting[0].toUpperCase() + setting.slice(1)} volume
+            <input type="range" min="0" max="1" step=".05" value={audio[setting]} onChange={(event) => {
+              prepareAudio(audioRef.current);
+              updateAudio({ ...audio, [setting]: Number(event.target.value) });
+            }} />
+          </label>)}</>}
       </section>}
     </main>
     <footer>ABYSSIQ <span>·</span> Curated rarity trivia</footer>

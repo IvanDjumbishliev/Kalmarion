@@ -90,3 +90,5 @@ textarea { display: block; width: 100%; margin-block: .5rem; border: 1px solid v
 .secondary-page h2 { font-size: 1.15rem; font-weight: 750; margin-top: 1.25rem; }
 .ocean[data-reduced="true"], .ocean[data-reduced="true"] * { animation: none; transition: none; }
 button[aria-pressed="true"] { border-color: var(--cyan); }
+.volume { max-width: 20rem; margin-top: .65rem; }
+.volume input[type="range"] { display: block; padding: 0; border: 0; accent-color: var(--cyan); }
