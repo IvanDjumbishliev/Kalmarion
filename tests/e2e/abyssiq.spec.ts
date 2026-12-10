@@ -170,3 +170,11 @@ test('only the first daily completion counts for standings and streaks', async (
   const standings = await (await request.get('/api/leaderboard?scope=daily')).json();
   expect(standings.filter(({ name }: { name: string }) => name === 'You')).toHaveLength(1);
 });
+
+test('Cosmic Depths starts a free seven-question expedition', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Expeditions' }).click();
+  await page.getByRole('button', { name: 'Cosmic Depths' }).click();
+  await expect(page.getByText('Cosmic Depths', { exact: true })).toBeVisible();
+  await expect(page.getByText('QUESTION 1 / 7')).toBeVisible();
+});
