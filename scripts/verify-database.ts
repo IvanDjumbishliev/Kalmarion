@@ -18,7 +18,7 @@ async function verify() {
         canonical, points, aliases: aliases.map(({ normalized }) => normalized),
       })),
     })));
-  const problems = validateCatalog(live);
+  const problems = validateCatalog(live, 2);
   if (live.length !== expected.length) problems.push(`Expected ${expected.length} published seed entries, got ${live.length}.`);
   for (const [name, where] of Object.entries(expeditions)) {
     const count = await db.question.count({ where: { ...where, published: true, versions: { some: {} } } });

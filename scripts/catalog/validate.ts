@@ -1,7 +1,7 @@
 import { normalize, TIERS } from '../../src/lib/scoring';
 import { type CatalogQuestion } from './index';
 
-export function validateCatalog(catalog: CatalogQuestion[]) {
+export function validateCatalog(catalog: CatalogQuestion[], version: 1 | 2 = 1) {
   const ids = new Set<string>();
   const prompts = new Set<string>();
   const signatures = new Map<string, string>();
@@ -23,7 +23,7 @@ export function validateCatalog(catalog: CatalogQuestion[]) {
     const canonicals: string[] = [];
     let last = 0;
     for (const { canonical, points, aliases } of question.answers) {
-      if (!points || !(points === 35 || Object.hasOwn(TIERS, points)) || points < last) fail('invalid rarity or out-of-order tier');
+      if (!points || !(version === 1 ? [15, 35, 60, 85, 100].includes(points) : Object.hasOwn(TIERS, points)) || points < last) fail('invalid rarity or out-of-order tier');
       last = points;
       canonicals.push(normalize(canonical));
       for (const word of [canonical, ...aliases]) {

@@ -19,8 +19,15 @@ export async function GET() {
       _count: true, _max: { score: true }, _avg: { score: true }, _sum: { score: true } }),
     db.dive.findMany({ where: { playerId: guest, competitive: true },
       orderBy: { day: 'desc' }, select: { day: true, score: true } }),
-    db.round.groupBy({ by: ['points'], where: { dive: { playerId: guest, completedAt: { not: null } } },
-      _count: { _all: true } }),
+    db.$queryRaw<{ tier: number; count: number }[]>`
+      SELECT CASE WHEN v."scoringVersion" = 1 AND r.points = 15 THEN 10
+                  WHEN v."scoringVersion" = 1 AND r.points = 35 THEN 30
+                  ELSE r.points END AS tier, COUNT(*)::int AS count
+      FROM "Round" r JOIN "Dive" d ON d.id = r."diveId"
+      JOIN "QuestionVersion" v ON v.id = r."versionId"
+      WHERE d."playerId" = ${guest} AND d."completedAt" IS NOT NULL AND r.points IS NOT NULL
+      GROUP BY 1
+    `,
     db.$queryRaw<{ category: string; rounds: number; average: number }[]>`
       SELECT q.category, COUNT(*)::int AS rounds, AVG(r.points)::float AS average
       FROM "Round" r JOIN "Dive" d ON r."diveId" = d.id
@@ -51,8 +58,8 @@ export async function GET() {
     ]);
     if (total > 1) percentile = Math.round(100 * below / (total - 1));
   }
-  const rarity = Object.fromEntries(counts.map(({ points, _count }) => [points, _count._all]));
-  const answered = counts.reduce((total, entry) => total + entry._count._all, 0);
+  const rarity = Object.fromEntries(counts.map(({ tier, count }) => [tier, count]));
+  const answered = counts.reduce((total, entry) => total + entry.count, 0);
   const correct = answered - (rarity[0] ?? 0);
   const strongest = [...categories].sort((a, b) => b.average - a.average || b.rounds - a.rounds)[0]?.category;
   return Response.json({

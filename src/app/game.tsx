@@ -351,6 +351,11 @@ export function Game() {
             {diver === 'Pip' ? <PipSprite pose={descending ? 'descent' : latest?.points === 100 ? 'celebrate' : 'idle'} />
               : <PixelCreature name={diver} />}
             {descending && <span className="answer-in-water" data-testid="descending-answer">{travelLabel}</span>}
+            {!descending && sequence && sequence.round.points > 0 && <span className="rarity-burst" key={sequence.round.id} aria-hidden="true">
+              {Array.from({ length: sequence.round.points >= 85 ? 16 : sequence.round.points >= 30 ? 10 : 5 }, (_, i) =>
+                <i key={i} style={{ '--ray': `${i * 137.5}deg`, '--distance': `${1.7 + (i % 5) * .75}rem`,
+                  '--delay': `${i % 3 * 40}ms` } as React.CSSProperties} />)}
+            </span>}
           </div>
           <section className="dive-readout" aria-busy={busy || descending}>
             {descending && <div className="descent-status" role="status"><span>Descent in progress</span></div>}
