@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
 import { Party } from './party';
 import { Account } from './account';
+import { CHARACTERS, unlockedCharacter } from '../lib/characters';
 import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
 import type { DiveView, Mode } from '../lib/dives';
 
@@ -35,6 +36,7 @@ export function Game() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const [reduced, setReduced] = useState(false);
+  const [creature, setCreature] = useState('Pip');
   const requestLock = useRef(false);
   const expiredRound = useRef('');
   const clockOffset = useRef(0);
@@ -88,6 +90,8 @@ export function Game() {
 
   useEffect(() => {
     const active = localStorage.getItem(activeKey);
+    const savedCreature = localStorage.getItem('abyssiq-creature');
+    if (savedCreature) queueMicrotask(() => setCreature(savedCreature));
     if (localStorage.getItem('abyssiq-reduced') === 'true') queueMicrotask(() => setReduced(true));
     void refreshProfile().then(() => active ? send({ action: 'resume', id: active }) : null)
       .then((state) => { if (state) show(state); })
@@ -173,7 +177,7 @@ export function Game() {
       {error && <p role="alert" className="error">{error}</p>}
       {page === 'menu' && <>
         <section className="hero">
-          <Ocean hero score={0} reduced={reduced} />
+          <Ocean hero score={0} reduced={reduced} creature={unlockedCharacter(creature, profile?.longest ?? 0).name} />
           <div className="hero-copy">
             <h1>Think rarer.<br />Dive deeper.</h1>
             <p>Find uncommon answers to seven timed questions. Play as often as you like, for free.</p>
@@ -188,6 +192,7 @@ export function Game() {
           <button onClick={() => setPage('expeditions')}>Expeditions <span>↗</span></button>
           <button onClick={() => setPage('archive')}>Dive Log <span>↗</span></button>
           <button onClick={() => setPage('leaderboard')}>Daily Leaderboard <span>↗</span></button>
+          <button onClick={() => setPage('characters')}>Characters <span>↗</span></button>
         </nav>
       </>}
       {page === 'game' && game && <>
@@ -246,7 +251,7 @@ export function Game() {
             </>}
             {notice && <p role="status">{notice}</p>}
           </section>
-          <Ocean score={score} points={latest?.points} reduced={reduced} />
+          <Ocean score={score} points={latest?.points} reduced={reduced} creature={unlockedCharacter(creature, profile?.longest ?? 0).name} />
         </div>
       </>}
       {page === 'pressure' && <Party back={menu} />}
@@ -270,6 +275,13 @@ export function Game() {
             <button disabled={busy} onClick={() => void act({ action: 'resume', id: item.id })}>{item.pack ?? modes[item.mode as Mode]} · {item.score} pts</button>
           </li>)}</ul></>}
         </>}</>}
+        {page === 'characters' && <><h1>Characters</h1>
+          <ul>{CHARACTERS.map((item) => <li key={item.name}><button
+            disabled={item.days > (profile?.longest ?? 0)}
+            aria-pressed={unlockedCharacter(creature, profile?.longest ?? 0).name === item.name}
+            onClick={() => { setCreature(item.name); localStorage.setItem('abyssiq-creature', item.name); }}>
+            {item.name}{item.days > (profile?.longest ?? 0) ? ` · ${item.days}-day streak` : ''}
+          </button> {item.description}</li>)}</ul></>}
         {page === 'settings' && <><h1>Settings</h1><label><input type="checkbox" checked={reduced} onChange={(event) => {
           setReduced(event.target.checked);
           localStorage.setItem('abyssiq-reduced', String(event.target.checked));
