@@ -1,43 +1,102 @@
+# AbyssIQ
 
-<div align="center">
+**Think rarer. Dive deeper.**
 
-# 👋 Hey, I'm Ivan!
+A free underwater trivia game with seven free-text questions per dive. Each prompt gives you 25 seconds to find an uncommon correct answer. The server awards 0, 15, 35, 60, 85, or 100 points and takes your diver ten metres deeper for each point earned. Guests can start immediately and replay without limits.
 
-<img src="https://readme-typing-svg.demolab.com?font=Fira+Code&weight=600&size=24&duration=3000&pause=900&color=00D9FF&center=true&vCenter=true&width=700&lines=Embedded+Systems+Enthusiast;Full-Stack+Developer+in+Progress;Robotics+%26+Automation+Explorer;Building+Ideas+Into+Reality" alt="Animated introduction" />
+## Local setup
 
-### Software · Hardware · Robotics · Innovation
+You need Node.js 22.13 or later, npm, and PostgreSQL. Create a PostgreSQL database and user that owns it, then run these commands from the repository root.
 
-*Exploring the intersection of software and hardware, building projects, and turning ideas into reality.*
+```sh
+npm ci
+cp .env.example .env
+openssl rand -hex 32
+```
 
-<a href="https://www.linkedin.com/in/ivan-dzh">
-  <img src="https://img.shields.io/badge/LinkedIn-Connect-0A66C2?style=for-the-badge&logo=linkedin&logoColor=white" alt="LinkedIn" />
-</a>
+In `.env`, set `DATABASE_URL` to the database connection string and paste the generated secret into `NEXTAUTH_SECRET`. Keep `NEXTAUTH_URL=http://localhost:3000` for local development.
 
-</div>
+```sh
+npx prisma migrate deploy
+npm run db:seed
+npm run dev
+```
 
----
+Open [localhost:3000](http://localhost:3000). The seed can run again safely. It adds missing questions without replacing live versions, schedules, or scores.
 
-## 🐍 Contributions
+## Playing
 
-<div align="center">
+- **Daily Descent** opens the same frozen seven questions for everyone. The first completed attempt counts toward the daily leaderboard and streak. Subsequent attempts are practice. The challenge changes at midnight UTC.
+- **Endless Ocean** draws seven questions, prioritizing categories and prompts you have encountered less recently.
+- **Expeditions** draws from a single category. The starter bank supports Geography, Science, and Mathematics.
+- **Dive Log** lets you replay earlier daily challenges that were generated or scheduled.
+- **Pressure Party** supports private rooms of 2–12 players. Create a room, share the six-character code, and have each player mark themselves ready. The host starts the match. A valid unused answer passes the turn. The holder loses a life on expiration, and the last surviving player wins.
 
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/IvanDjumbishliev/IvanDjumbishliev/output/github-contribution-grid-snake-dark.svg" />
-    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/IvanDjumbishliev/IvanDjumbishliev/output/github-contribution-grid-snake.svg" />
-    <img alt="GitHub contribution snake animation" src="https://raw.githubusercontent.com/IvanDjumbishliev/IvanDjumbishliev/output/github-contribution-grid-snake.svg" />
-  </picture>
+Guest history and progression are associated with the browser's secure guest identity. Account registration can transfer this history to a password-protected account. Signed-in players can use their history on another device.
 
-</div>
+## Administration
 
+Register an ordinary account in the game and run the following command on the server to grant it administration access.
 
-<div>
+```sh
+npm run db:admin -- example_username
+```
 
-  ### 💬 Let's Build Something Interesting
+Open **Account → Administration** after signing in. The dashboard can preview, create and version questions, test answers, switch publication status, import and export question data, review missing-answer reports, and freeze a future daily schedule. Editing questions creates new versions. Earlier dives and scheduled dailies continue to use their original versions.
 
-  *Ideas become better projects when people build them together.*
+Imports accept a JSON array with up to 100 questions per batch. CSV has the same fields as headers, with `sources` and `answers` encoded as JSON inside quoted cells. Every imported question must have unique normalized answers, a verification source, and one 100-point answer. Export an existing question for a template.
 
-  ⭐ Check out my repositories and follow along with my journey!
+```json
+[
+  {
+    "id": "official-un-languages",
+    "prompt": "Name one of the official languages of the United Nations.",
+    "category": "Languages",
+    "subcategory": "International organizations",
+    "difficulty": "mixed",
+    "published": false,
+    "sources": ["https://ask.un.org/faq/14463"],
+    "answers": [
+      { "canonical": "English", "aliases": [], "points": 15 },
+      { "canonical": "French", "aliases": ["Français"], "points": 15 },
+      { "canonical": "Spanish", "aliases": ["Español"], "points": 35 },
+      { "canonical": "Chinese", "aliases": ["Mandarin"], "points": 60 },
+      { "canonical": "Arabic", "aliases": [], "points": 85 },
+      { "canonical": "Russian", "aliases": [], "points": 100 }
+    ]
+  }
+]
+```
 
-  <img src="https://capsule-render.vercel.app/api?type=waving&color=00D9FF&height=100&section=footer" alt="Decorative animated profile footer" />
+## Verification
 
-</div>
+Run the browser suite against a dedicated seeded test database. It creates and finishes games, registers accounts, and makes controlled timer changes to its own test records.
+
+```sh
+npm run lint
+npm run typecheck
+npm test
+npx playwright install chromium
+npm run test:e2e
+npm run build
+```
+
+Set `CHROME_PATH` to an installed Chrome executable if you want Playwright to use it instead. The suite runs desktop and mobile Chromium projects. To test Pressure Party manually from one computer, open the game in two independent browser profiles. To test on another device, run the server with `--hostname 0.0.0.0` and use the host machine’s LAN address on both devices.
+
+## Deploying
+
+Set `DATABASE_URL`, `NEXTAUTH_SECRET`, and `NEXTAUTH_URL` in the hosting environment. Set `ABYSSIQ_HTTPS=1` behind HTTPS so guest cookies are secure. Build and run the Node application.
+
+```sh
+npm ci
+npx prisma migrate deploy
+npm run db:seed
+npm run build
+npm start
+```
+
+Pressure Party uses authenticated server-sent events for live updates and HTTP for player actions. Use a host that supports long-lived HTTP responses. Disable buffering for `/api/pressure/stream` and allow HTTP idle timeouts longer than the stream heartbeat. Room updates take PostgreSQL row locks and match records are persisted. Configure database backups, log retention, and shared production rate limiting for a multi-instance deployment.
+
+The request time on the server determines whether a timed answer counts as a submission. A draft received before the deadline can score on expiration. A draft that is still in transit when time expires may be absent from the result.
+
+See the [development checklist](docs/development-checklist.md) for what has been built and what remains from the full specification.
