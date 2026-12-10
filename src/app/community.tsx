@@ -1,9 +1,10 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { PixelCreature } from './pixel-creature';
 
 interface Contact { id: string; displayName: string; status: string; incoming: boolean }
-interface Score { rank: number; name: string; score: number; completedAt?: string }
+interface Score { rank: number; name: string; score: number; completedAt?: string; character?: string }
 
 export function Friends({ back, join }: { back: () => void; join: (code: string) => void }) {
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -127,7 +128,7 @@ export function Leaderboard({ back, packs }: { back: () => void; packs: string[]
       }}><option value="">All expeditions</option>{packs.map((name) => <option key={name}>{name}</option>)}</select></>}
     {error ? <p role="alert">{error}</p> : !scores ? <p role="status">Loading scores…</p> : scores.length === 0 ?
       <p>No scores on this leaderboard page.</p> : <ol className="party-roster">
-        {scores.map((item) => <li key={item.rank}><span>#{item.rank} · {item.name}</span>
+        {scores.map((item) => <li key={item.rank}><span className="party-diver">#{item.rank}{item.character && <PixelCreature name={item.character} />} {item.name}</span>
           <strong>{item.score} {scope === 'multiplayer' ? 'wins' : 'pts'}</strong></li>)}
       </ol>}
     <div className="buttons">
