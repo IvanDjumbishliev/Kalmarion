@@ -1,0 +1,31 @@
+import { PrismaClient } from '@prisma/client';
+import { expandedCatalog, type CatalogQuestion } from './catalog';
+import { starterCatalog } from './catalog/starter';
+import { validateCatalog } from './catalog/validate';
+import { expeditions } from '../src/lib/expeditions';
+
+const db = new PrismaClient();
+async function verify() {
+  const expected = [...starterCatalog, ...expandedCatalog];
+  const published = await db.question.findMany({
+    where: { published: true, id: { in: expected.map(({ id }) => id) } },
+    include: { versions: { orderBy: { revision: 'desc' }, take: 1, include: { answers: { include: { aliases: true } } } } },
+  });
+  const live: CatalogQuestion[] = published.flatMap(({ id, category, subcategory, difficulty, versions }) =>
+    versions.map(({ prompt, sources, answers }) => ({
+      id, category, subcategory, difficulty, prompt, sources,
+      answers: answers.sort((a, b) => a.points - b.points).map(({ canonical, points, aliases }) => ({
+        canonical, points, aliases: aliases.map(({ normalized }) => normalized),
+      })),
+    })));
+  const problems = validateCatalog(live);
+  if (live.length !== expected.length) problems.push(`Expected ${expected.length} published seed entries, got ${live.length}.`);
+  for (const [name, where] of Object.entries(expeditions)) {
+    const count = await db.question.count({ where: { ...where, published: true, versions: { some: {} } } });
+    if (count < 14) problems.push(`${name} has only ${count} questions.`);
+  }
+  if (problems.length) throw new Error(problems.join('\n'));
+  console.log(`Validated ${live.length} active seed questions, ${live.reduce((sum, item) => sum + item.answers.length, 0)} canonical answers and ${Object.keys(expeditions).length} expedition pools.`);
+}
+verify().catch((error: unknown) => { console.error(error); process.exitCode = 1; })
+  .finally(() => db.$disconnect());

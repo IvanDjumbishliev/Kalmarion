@@ -12,7 +12,8 @@
     "test:e2e": "playwright test",
     "postinstall": "prisma generate",
     "db:seed": "tsx scripts/seed.ts",
-    "db:admin": "tsx scripts/admin.ts"
+    "db:admin": "tsx scripts/admin.ts",
+    "db:verify": "tsx scripts/verify-database.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",
