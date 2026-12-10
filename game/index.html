@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#172623">
+  <title>Long Shot — Unlimited rare-answer trivia</title>
+  <link rel="stylesheet" href="./style.css">
+  <script type="module" src="./app.mjs"></script>
+</head>
+<body>
+  <header class="masthead">
+    <strong>Long Shot</strong>
+    <p>Personal best <span id="best">0</span> / 700</p>
+  </header>
+  <main>
+    <section id="intro" class="panel">
+      <p class="eyebrow">Unlimited trivia</p>
+      <h1>Think of a rarer answer.</h1>
+      <p class="lede">Seven questions. 25 seconds each. The less obvious your correct answer, the more points you score.</p>
+      <button id="start" type="button">Start a game <span aria-hidden="true">→</span></button>
+    </section>
+    <section id="round" class="panel" hidden>
+      <div class="status">
+        <p id="position" class="eyebrow"></p>
+        <p id="timer" role="timer"></p>
+      </div>
+      <progress id="time-bar" value="25" max="25" aria-label="Time remaining"></progress>
+      <h1 id="prompt" tabindex="-1"></h1>
+      <form id="answer-form">
+        <label for="answer">Your answer</label>
+        <input id="answer" maxlength="160" autocomplete="off" spellcheck="false" required aria-describedby="prompt">
+        <div class="actions">
+          <button type="submit">Lock in</button>
+          <button id="skip" class="secondary" type="button">Skip</button>
+        </div>
+      </form>
+      <div id="feedback" hidden>
+        <p id="outcome" tabindex="-1"></p>
+        <p id="example" class="note"></p>
+        <button id="next" type="button">Next question</button>
+      </div>
+    </section>
+    <section id="summary" class="panel" hidden>
+      <p class="eyebrow">Game complete</p>
+      <h1 id="total" tabindex="-1"></h1>
+      <button id="replay" type="button">Play again <span aria-hidden="true">→</span></button>
+      <ol id="results"></ol>
+    </section>
+  </main>
+  <footer>Rarity scores use fixed, curated rankings.</footer>
+</body>
+</html>
