@@ -26,9 +26,9 @@ Open [localhost:3000](http://localhost:3000). The seed can run again safely. It 
 
 ## Playing
 
-- **Daily Descent** opens the same frozen seven questions for everyone. The first completed attempt counts toward the daily leaderboard and streak. Subsequent attempts are practice. The challenge changes at midnight UTC.
+- **Daily Descent** opens the same frozen seven questions for everyone. An unfinished first attempt resumes in place and retains its timer. The first completed attempt counts toward the daily leaderboard and streak. Subsequent attempts are practice. The challenge changes at midnight UTC.
 - **Endless Ocean** draws seven questions, prioritizing categories and prompts you have encountered less recently.
-- **Expeditions** offers Around the World, Scientific Frontier, Cosmic Depths, Number Sequences, and Random Knowledge.
+- **Expeditions** offers all twelve requested packs and the bonus Number Sequences pack. Each pack tracks completed dives and a personal best.
 - **Dive Log** lets you replay earlier daily challenges that were generated or scheduled.
 - **Pressure Party** supports private rooms of 2–12 players. Create a room, share the six-character code, and have each player mark themselves ready. The host starts the match. A valid unused answer passes the turn. The holder loses a life on expiration, and the last surviving player wins.
 
@@ -76,6 +76,7 @@ Run the browser suite against a dedicated seeded test database. It creates and f
 npm run lint
 npm run typecheck
 npm test
+npm run db:verify
 npx playwright install chromium
 npm run test:e2e
 npm run build
@@ -95,8 +96,8 @@ npm run build
 npm start
 ```
 
-Pressure Party uses authenticated server-sent events for live updates and HTTP for player actions. Use a host that supports long-lived HTTP responses. Disable buffering for `/api/pressure/stream` and allow HTTP idle timeouts longer than the stream heartbeat. Room updates take PostgreSQL row locks and match records are persisted. Configure database backups, log retention, and shared production rate limiting for a multi-instance deployment.
+Pressure Party uses authenticated server-sent events for live updates and HTTP for player actions. Use a host that supports long-lived HTTP responses. Disable buffering for `/api/pressure/stream` and allow HTTP idle timeouts longer than the stream heartbeat. Room updates take PostgreSQL row locks and match records are persisted. Database-backed abuse limits and room locks work across Node processes. See the [deployment guide](docs/deployment.md) for Docker, environment variables, proxy configuration, backups, restore, and health checks.
 
 The request time on the server determines whether a timed answer counts as a submission. A draft received before the deadline can score on expiration. A draft that is still in transit when time expires may be absent from the result.
 
-See the [development checklist](docs/development-checklist.md) for what has been built and what remains from the full specification.
+See the [question catalog provenance](scripts/catalog/SOURCES.md) for the source snapshots and rarity inputs. See the [development checklist](docs/development-checklist.md) for what has been built and what remains from the full specification.
