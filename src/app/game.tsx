@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Ocean } from './ocean';
+import { StreakCalendar } from './streak-calendar';
 import { PixelCreature } from './pixel-creature';
 import { ExpeditionList } from './expedition-list';
 import { Party } from './party';
@@ -407,7 +408,7 @@ export function Game() {
               <strong>{profile.rarity[points] ?? 0}</strong>
             </li>)}
           </ul></>}
-          {profile.days.length > 0 && <details><summary>Daily completion dates</summary><p>{profile.days.join(' · ')}</p></details>}
+          <StreakCalendar days={profile.days} today={profile.today} longest={profile.longest} />
           {profile.history.length > 0 && <><h2>Recent dives</h2><ul>{profile.history.map((item) => <li key={item.id}>
             <button disabled={busy} onClick={() => void act({ action: 'resume', id: item.id })}>{item.pack ?? modes[item.mode as Mode]} · {item.score} pts</button>
           </li>)}</ul></>}

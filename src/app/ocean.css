@@ -167,3 +167,9 @@ select { margin-bottom: .75rem; border: 1px solid var(--edge); border-radius: .2
   .character-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .55rem; }
   .character-list button { width: 100%; padding-inline: .3rem; }
 }
+.streak-calendar { max-width: 24rem; margin-block: 1.4rem; }
+.calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); margin-top: .65rem; gap: .25rem; }
+.calendar-days > span { text-align: center; padding: .2rem .05rem; border-radius: .2rem; font-size: .79rem; }
+.calendar-weekday { color: var(--muted); }
+.calendar-days [data-done="true"] { background: #146454; color: #fff; }
+.calendar-days [aria-current="date"] { outline: 1px solid var(--cyan); }
