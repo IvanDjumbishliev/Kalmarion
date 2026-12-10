@@ -36,19 +36,31 @@ const action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('publish'), question: z.string().max(80), published: z.boolean() }),
   z.object({ action: z.literal('schedule'), day: z.iso.date(), ids: z.array(z.string().max(80)).length(7) }),
   z.object({ action: z.literal('dismiss'), report: z.uuid() }),
+  z.object({ action: z.literal('moderate'), target: z.uuid(), hide: z.boolean() }),
+  z.object({ action: z.literal('frequency'), question: z.string().max(80) }),
 ]);
 
-export async function GET() {
+export async function GET(request: Request) {
   const admin = await signedInProfile();
   if (admin?.role !== 'admin') return Response.json({ error: 'Forbidden.' }, { status: 403 });
-  const [questions, reports, completedGames] = await Promise.all([
-    db.question.findMany({ take: 100, orderBy: { updatedAt: 'desc' },
+  const search = new URL(request.url).searchParams.get('search')?.trim().slice(0, 100);
+  const [questions, reports, completedGames, usernames] = await Promise.all([
+    db.question.findMany({ take: 100, where: search ? { OR: [
+      { id: { contains: search, mode: 'insensitive' } },
+      { versions: { some: { prompt: { contains: search, mode: 'insensitive' } } } },
+    ] } : undefined, orderBy: { updatedAt: 'desc' },
       include: { versions: { orderBy: { revision: 'desc' }, take: 1, include: { answers: { include: { aliases: true } } } } } }),
     db.answerReport.findMany({ take: 100, orderBy: { createdAt: 'desc' },
       include: { round: { select: { version: { select: { prompt: true, questionId: true } } } } } }),
     db.dive.count({ where: { completedAt: { not: null } } }),
+    db.socialReport.groupBy({ by: ['targetId'], _count: { _all: true },
+      orderBy: { targetId: 'asc' }, take: 100 }),
   ]);
-  return Response.json({ questions, reports, completedGames });
+  const accounts = await db.userProfile.findMany({ where: { id: { in: usernames.map(({ targetId }) => targetId) } },
+    select: { id: true, displayName: true } });
+  return Response.json({ questions, reports, completedGames,
+    usernames: accounts.map((account) => ({ ...account, count: usernames.find(({ targetId }) => targetId === account.id)?._count._all ?? 0 })),
+  });
 }
 
 export async function POST(request: Request) {
@@ -81,6 +93,22 @@ export async function POST(request: Request) {
         });
         const matched = matchAnswer(command.answer, version?.answers ?? []);
         return { canonical: matched?.canonical, points: matched?.points ?? 0 };
+      } else if (command.action === 'frequency') {
+        const version = await tx.questionVersion.findFirst({
+          where: { questionId: command.question }, orderBy: { revision: 'desc' }, select: { id: true },
+        });
+        if (!version) return { frequency: [] };
+        const counts = await tx.round.groupBy({
+          by: ['canonical'], where: { versionId: version.id, points: { gt: 0 } },
+          _count: { _all: true },
+        });
+        return { frequency: counts.map(({ canonical, _count }) => ({ canonical, total: _count._all })) };
+      } else if (command.action === 'moderate') {
+        if (command.hide) {
+          await tx.userProfile.update({ where: { id: command.target }, data: { discoverable: false, displayName: 'Diver' } });
+        }
+        await tx.socialReport.deleteMany({ where: { targetId: command.target } });
+        target = command.target;
       } else if (command.action === 'publish') {
         await tx.question.update({ where: { id: command.question }, data: { published: command.published } });
         target = command.question;

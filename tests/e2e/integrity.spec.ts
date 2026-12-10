@@ -62,3 +62,28 @@ test('an offline host hands the room to the connected player', async ({ browser,
     expect(await ready.json()).toMatchObject({ host: true });
   } finally { await first.close(); await second.close(); }
 });
+
+test('all six scoring outcomes accumulate authoritatively in a single dive', async ({ request }) => {
+  const versions = await db.answer.groupBy({ by: ['versionId', 'points'], where: { points: { gt: 0 } } });
+  const grouped = new Map<string, number>();
+  for (const { versionId } of versions) grouped.set(versionId, (grouped.get(versionId) ?? 0) + 1);
+  const target = [...grouped.entries()].find(([, tiers]) => tiers === 5)?.[0];
+  expect(target).toBeTruthy();
+  let dive: DiveView = await (await request.post('/api/dive', { data: { action: 'start', mode: 'endless' } })).json();
+  let total = 0;
+  for (const points of [0, 15, 35, 60, 85, 100, 0]) {
+    const round = await db.round.update({ where: { id: dive.active!.id }, data: { versionId: target },
+      include: { version: { include: { answers: true } } } });
+    const answer = points ? round.version.answers.find((item) => item.points === points)!.canonical : '!!!';
+    const submitted = await request.post('/api/dive', {
+      data: { action: 'submit', id: dive.id, roundId: round.id, answer, score: 700, points: 100 },
+    });
+    dive = await submitted.json();
+    total += points;
+    expect(dive.results.at(-1)?.points).toBe(points);
+    expect(dive.score).toBe(total);
+    if (!dive.completed) dive = await (await request.post('/api/dive', { data: { action: 'next', id: dive.id } })).json();
+  }
+  expect(dive.completed).toBe(true);
+  expect(dive.score).toBe(295);
+});
