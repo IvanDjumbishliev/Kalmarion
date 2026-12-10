@@ -76,3 +76,66 @@ test('two independent players share a Pressure Party match and reconnect', async
     await expect(joiner.getByText(/Holding pressure/)).toHaveCount(1);
   } finally { await first.close(); await second.close(); }
 });
+
+test('Pressure Party passes turns, deducts lives, eliminates a player, and records the winner', async ({ browser, baseURL }) => {
+  const first = await browser.newContext({ baseURL });
+  const second = await browser.newContext({ baseURL });
+  async function send(context: typeof first, data: object) {
+    const response = await context.request.post('/api/pressure', { data });
+    expect(response.ok()).toBe(true);
+    return response.json();
+  }
+  try {
+    const { code } = await send(first, { action: 'create', name: 'Kelp' });
+    await send(second, { action: 'join', name: 'Coral', code });
+    await send(first, { action: 'ready', code });
+    await send(second, { action: 'ready', code });
+    const running = await send(first, { action: 'start', code });
+    const actor = running.yourTurn ? first : second;
+    const outsider = running.yourTurn ? second : first;
+    const room = await db.pressureRoom.findUniqueOrThrow({ where: { code } });
+    const state = room.state as { version: string };
+    const accepted = await db.answer.findFirstOrThrow({ where: { versionId: state.version, points: 100 } });
+    expect((await outsider.request.post('/api/pressure', { data: { action: 'answer', code, answer: accepted.canonical } })).status()).toBe(409);
+    const passed = await send(actor, { action: 'answer', code, answer: accepted.canonical });
+    expect(passed.yourTurn).toBe(false);
+    expect(passed.used).toContain(accepted.canonical);
+    expect(passed.deadline).toBeUndefined();
+    expect((await outsider.request.post('/api/pressure', { data: { action: 'answer', code, answer: accepted.canonical } })).status()).toBe(409);
+
+    const now = await db.pressureRoom.findUniqueOrThrow({ where: { code } });
+    const model = now.state as { holder: string; players: { id: string; lives: number }[] };
+    model.players.find(({ id }) => id === model.holder)!.lives = 1;
+    await db.pressureRoom.update({ where: { code }, data: { state: { ...model, deadline: 0 } } });
+    const page = await outsider.newPage();
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Pressure Party' }).click();
+    await page.getByLabel('Display name').fill('Coral');
+    await page.getByLabel('Room code').fill(code);
+    await page.getByRole('button', { name: 'Join room' }).click();
+    await expect(page.getByText('0 lives', { exact: true })).toBeVisible();
+    await expect(page.getByText(/wins Pressure Party/)).toBeVisible();
+    expect(await db.pressureMatch.count({ where: { roomCode: code } })).toBe(1);
+  } finally { await first.close(); await second.close(); }
+});
+
+test('registration migrates a guest dive and protects it after sign-out', async ({ page }) => {
+  await page.goto('/');
+  const start = await page.request.post('/api/dive', { data: { action: 'start', mode: 'endless' } });
+  const dive = await start.json() as DiveView;
+  const guestCookie = (await page.context().cookies()).find(({ name }) => name === 'abyssiq-guest')!;
+  const username = 'diver_' + Math.random().toString(36).slice(2, 10);
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Create an account' }).click();
+  await page.getByLabel('Username').fill(username);
+  await page.getByLabel('Password').fill('A sufficiently long test passphrase');
+  await page.getByRole('button', { name: 'Create account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Think rarer. Dive deeper.' })).toBeVisible();
+  expect((await page.request.post('/api/dive', { data: { action: 'resume', id: dive.id } })).ok()).toBe(true);
+  await page.getByRole('button', { name: 'Account' }).click();
+  await expect(page.getByRole('heading', { name: username })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Think rarer. Dive deeper.' })).toBeVisible();
+  await page.context().addCookies([guestCookie]);
+  expect((await page.request.post('/api/dive', { data: { action: 'resume', id: dive.id } })).status()).toBe(404);
+});

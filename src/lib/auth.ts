@@ -10,7 +10,7 @@ export const credentials = z.object({
 });
 
 const attempts = new Map<string, { count: number; until: number }>();
-export function allowAttempt(key: string) {
+export function allowAttempt(key: string, limit = 8) {
   const now = Date.now();
   if (attempts.size > 2000) {
     for (const [id, counter] of attempts) if (counter.until < now) attempts.delete(id);
@@ -21,7 +21,7 @@ export function allowAttempt(key: string) {
     counter = { count: 0, until: now + 60_000 };
     attempts.set(key, counter);
   }
-  return ++counter.count <= 8;
+  return ++counter.count <= limit;
 }
 
 export const authOptions: NextAuthOptions = {

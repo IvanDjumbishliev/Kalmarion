@@ -132,7 +132,7 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
       state.players.push(member);
     }
     if (!member) throw new DiveError('Join this room first.', 403);
-    member.seen = now;
+    if (command.action !== 'heartbeat' || now - member.seen >= 8_000) member.seen = now;
     await step(tx, code, state, now);
     let failure = '';
     if (command.action === 'ready' && state.phase === 'lobby') member.ready = !member.ready;

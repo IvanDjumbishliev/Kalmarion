@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sameSite } from '../../../lib/auth';
 import { DiveError, startDive, updateDive } from '../../../lib/dives';
 import { playerId } from '../../../lib/player';
 
@@ -12,7 +13,7 @@ const body = z.union([
 
 export async function POST(request: Request) {
   const receivedAt = Date.now();
-  if (request.headers.get('sec-fetch-site') === 'cross-site') return Response.json({ error: 'Forbidden.' }, { status: 403 });
+  if (!sameSite(request)) return Response.json({ error: 'Forbidden.' }, { status: 403 });
   const input = body.safeParse(await request.json().catch(() => null));
   if (!input.success) return Response.json({ error: 'Invalid dive action.' }, { status: 400 });
   try {

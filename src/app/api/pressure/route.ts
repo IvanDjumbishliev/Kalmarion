@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { allowAttempt, sameSite } from '../../../lib/auth';
 import { DiveError } from '../../../lib/dives';
 import { playerId } from '../../../lib/player';
 import { pressure } from '../../../lib/pressure';
@@ -13,11 +14,15 @@ const command = z.union([
 ]);
 
 export async function POST(request: Request) {
-  if (request.headers.get('sec-fetch-site') === 'cross-site') return Response.json({ error: 'Forbidden.' }, { status: 403 });
+  if (!sameSite(request)) return Response.json({ error: 'Forbidden.' }, { status: 403 });
   const result = command.safeParse(await request.json().catch(() => null));
   if (!result.success) return Response.json({ error: 'Check the room code or display name.' }, { status: 400 });
   try {
-    return Response.json(await pressure(await playerId(), result.data));
+    const player = await playerId();
+    if (result.data.action === 'answer' && !allowAttempt('pressure:' + player, 50)) {
+      return Response.json({ error: 'Too many answers submitted. Try again shortly.' }, { status: 429 });
+    }
+    return Response.json(await pressure(player, result.data));
   } catch (error) {
     if (error instanceof DiveError) return Response.json({ error: error.message }, { status: error.status });
     console.error(error);
