@@ -138,3 +138,31 @@ model PressureMatch {
 
   @@index([winnerId, playedAt])
 }
+
+model UserProfile {
+  id           String   @id @default(uuid())
+  username     String   @unique
+  displayName  String
+  passwordHash String
+  playerId     String   @unique
+  role         String   @default("player")
+  createdAt    DateTime @default(now())
+}
+
+model FriendRequest {
+  senderId   String
+  receiverId String
+  status     String   @default("pending")
+  createdAt  DateTime @default(now())
+
+  @@id([senderId, receiverId])
+  @@index([receiverId, status])
+}
+
+model AdminAuditLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  target    String
+  createdAt DateTime @default(now())
+}

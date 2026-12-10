@@ -1,9 +1,15 @@
 import { cookies } from 'next/headers';
 import { db } from './db';
+import { signedInProfile } from './auth';
 
 const GUEST = 'abyssiq-guest';
 
 export async function playerId() {
+  const profile = await signedInProfile();
+  return profile?.playerId ?? guestId();
+}
+
+export async function guestId() {
   const jar = await cookies();
   const id = jar.get(GUEST)?.value;
   if (id && /^[0-9a-f-]{36}$/i.test(id)) {
