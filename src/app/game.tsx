@@ -1,0 +1,275 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Ocean } from './ocean';
+import { challengeNumber, TIERS, ZONES, zoneIndex } from '../lib/scoring';
+import type { DiveView, Mode } from '../lib/dives';
+
+interface Profile {
+  today: string;
+  history: { id: string; mode: string; day: string | null; pack: string | null; score: number; competitive: boolean }[];
+  archive: string[];
+  leaders: { name: string; score: number }[];
+  packs: string[];
+  days: string[];
+  streak: number;
+  longest: number;
+  games: number;
+  best: number;
+  average: number;
+  points: number;
+}
+
+const modes = { daily: 'Daily Descent', endless: 'Endless Ocean', archive: 'Dive Log', expedition: 'Expedition' };
+const activeKey = 'abyssiq-active';
+
+export function Game() {
+  const [game, setGame] = useState<DiveView | null>(null);
+  const [profile, setProfile] = useState<Profile>();
+  const [page, setPage] = useState('menu');
+  const [answer, setAnswer] = useState('');
+  const [seconds, setSeconds] = useState(25);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [reduced, setReduced] = useState(false);
+  const requestLock = useRef(false);
+  const expiredRound = useRef('');
+  const clockOffset = useRef(0);
+  const field = useRef<HTMLInputElement>(null);
+  const outgoingDrafts = useRef(Promise.resolve());
+
+  async function send(command: object) {
+    const response = await fetch('/api/dive', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(command),
+    });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error);
+    return data as DiveView;
+  }
+
+  async function refreshProfile() {
+    const response = await fetch('/api/profile');
+    if (!response.ok) throw new Error('Player data is unavailable.');
+    setProfile(await response.json());
+  }
+
+  function show(state: DiveView) {
+    clockOffset.current = state.now - Date.now();
+    setSeconds(state.active ? Math.max(0, Math.ceil((state.active.deadline - state.now) / 1000)) : 0);
+    setGame(state);
+    setAnswer(state.active?.draft ?? '');
+    setPage('game');
+    if (state.completed) {
+      localStorage.removeItem(activeKey);
+      void refreshProfile().catch(() => undefined);
+    } else {
+      localStorage.setItem(activeKey, state.id);
+    }
+  }
+
+  async function act(command: object) {
+    if (requestLock.current) return;
+    requestLock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      await outgoingDrafts.current;
+      show(await send(command));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Connection lost. Try again.');
+    } finally {
+      requestLock.current = false;
+      setBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    const active = localStorage.getItem(activeKey);
+    if (localStorage.getItem('abyssiq-reduced') === 'true') queueMicrotask(() => setReduced(true));
+    void refreshProfile().then(() => active ? send({ action: 'resume', id: active }) : null)
+      .then((state) => { if (state) show(state); })
+      .catch(() => setError('Could not connect to AbyssIQ. Reload to try again.'));
+  // Restore a saved dive once on page load.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const round = game?.active;
+  useEffect(() => {
+    if (!round || !game) return;
+    if (window.matchMedia('(pointer: fine)').matches) field.current?.focus();
+    const id = game.id;
+    function tick() {
+      if (!round) return;
+      const remaining = Math.max(0, Math.ceil((round.deadline - Date.now() - clockOffset.current) / 1000));
+      setSeconds(remaining);
+      if (!remaining && expiredRound.current !== round.id && !requestLock.current) {
+        expiredRound.current = round.id;
+        void act({ action: 'resume', id });
+      }
+    }
+    const timer = window.setInterval(tick, 100);
+    return () => clearInterval(timer);
+  // A new server round has its own absolute deadline.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game?.id, round?.id, round?.deadline]);
+
+  function draft(value: string) {
+    setAnswer(value);
+    if (!game || !round) return;
+    const command = { action: 'draft', id: game.id, roundId: round.id, answer: value };
+    outgoingDrafts.current = outgoingDrafts.current.then(async () => { await send(command); })
+      .catch(() => undefined);
+  }
+
+  function play(mode: Mode, pack?: string, date?: string) {
+    setNotice('');
+    void act({ action: 'start', mode, pack, date });
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (round && game && answer.trim()) void act({ action: 'submit', id: game.id, roundId: round.id, answer });
+  }
+
+  function menu() {
+    localStorage.removeItem(activeKey);
+    setGame(null);
+    setPage('menu');
+    setError('');
+    setNotice('');
+  }
+
+  const latest = game?.results.at(-1);
+  const score = game?.score ?? 0;
+  const currentTitle = game?.pack ?? (game ? modes[game.mode as Mode] : '');
+  const summary = game && `ABYSSIQ — ${currentTitle}${game.day ? ' #' + challengeNumber(game.day) : ''}\n\n🌊 ${score}/700\n${game.results.map((result) => TIERS[result.points].symbol).join(' ')}\n\nDepth: ${ZONES[zoneIndex(score)]}\n\nThink rarer. Dive deeper.`;
+
+  async function share(native: boolean) {
+    if (!summary) return;
+    try {
+      if (native && navigator.share) await navigator.share({ text: summary });
+      else {
+        await navigator.clipboard.writeText(summary);
+        setNotice('Results copied.');
+      }
+    } catch (reason) {
+      if (!(reason instanceof DOMException && reason.name === 'AbortError')) setNotice('Sharing is unavailable in this browser.');
+    }
+  }
+
+  return <>
+    <header className="bar">
+      <button className="wordmark" onClick={menu} disabled={busy}>ABYSS<span>IQ</span></button>
+      <nav aria-label="Main navigation">
+        <button onClick={() => setPage('stats')} disabled={busy || page === 'game'}>Stats</button>
+        <button onClick={() => setPage('settings')} disabled={busy || page === 'game'}>Settings</button>
+      </nav>
+    </header>
+    <main>
+      {error && <p role="alert" className="error">{error}</p>}
+      {page === 'menu' && <>
+        <section className="hero">
+          <Ocean hero score={0} reduced={reduced} />
+          <div className="hero-copy">
+            <h1>Think rarer.<br />Dive deeper.</h1>
+            <p>Find uncommon answers to seven timed questions. Play as often as you like, for free.</p>
+            <div className="buttons">
+              <button className="primary" disabled={busy} onClick={() => play('daily')}>Daily Descent</button>
+              <button disabled={busy} onClick={() => play('endless')}>Endless Ocean</button>
+            </div>
+          </div>
+        </section>
+        <nav className="mode-list" aria-label="Explore AbyssIQ">
+          <button onClick={() => setPage('expeditions')}>Expeditions <span>↗</span></button>
+          <button onClick={() => setPage('archive')}>Dive Log <span>↗</span></button>
+          <button onClick={() => setPage('leaderboard')}>Daily Leaderboard <span>↗</span></button>
+        </nav>
+      </>}
+      {page === 'game' && game && <>
+        <div className="game-top"><p className="eyebrow">{currentTitle}{game.day && ` #${challengeNumber(game.day)}`}</p>
+          <div className="buttons"><strong>{score} / 700 pts</strong><button className="plain" disabled={busy} onClick={menu}>Exit</button></div>
+        </div>
+        <div className="game-grid">
+          <section className="game-panel">
+            {round ? <>
+              <div className="round-meta"><span>QUESTION {round.number} / 7</span><strong data-time={seconds <= 5 ? 'urgent' : seconds <= 10 ? 'warning' : 'normal'}>{seconds}s</strong></div>
+              <progress max="25" value={seconds} aria-label="Seconds remaining" />
+              <p className="eyebrow">{round.category}</p>
+              <h1>{round.prompt}</h1>
+              <form onSubmit={submit}>
+                <label htmlFor="answer">Your answer</label>
+                <input ref={field} id="answer" value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0}
+                  onChange={(event) => draft(event.target.value)} />
+                <div className="buttons">
+                  <button className="primary" disabled={busy || !answer.trim() || !seconds}>Submit</button>
+                  <button type="button" disabled={busy} onClick={() => void act(seconds
+                    ? { action: 'submit', id: game.id, roundId: round.id, answer: '' }
+                    : { action: 'resume', id: game.id })}>{seconds ? 'Skip' : 'Check result'}</button>
+                </div>
+              </form>
+            </> : game.completed ? <>
+              <p className="eyebrow">Dive complete {game.competitive ? '· Ranked daily' : game.mode === 'daily' ? '· Practice' : ''}</p>
+              <h1>{score} <small>/ 700</small></h1>
+              <p>{ZONES[zoneIndex(score)]} · {game.results.filter((result) => result.points).length} correct</p>
+              <div className="symbols" aria-label="Rarity breakdown">{game.results.map((result) => <span key={result.id} aria-label={TIERS[result.points].name}>{TIERS[result.points].symbol}</span>)}</div>
+              <div className="buttons">
+                <button className="primary" disabled={busy} onClick={() => play(game.mode as Mode, game.pack ?? undefined, game.day ?? undefined)}>Dive Again</button>
+                <button onClick={() => void share(true)}>Share results</button>
+                <button onClick={() => void share(false)}>Copy results</button>
+              </div>
+              {game.results.map((result) => <details key={result.id}><summary>{result.prompt} · {result.points} pts</summary>
+                <p>{result.submitted || 'No answer'} · {TIERS[result.points].name}</p>
+                <p>Uncharted: {result.uncharted}</p>
+                {result.fact && <p>{result.fact}</p>}
+              </details>)}
+            </> : null}
+            {!round && !game.completed && latest && <>
+              <p className="eyebrow">QUESTION {latest.number} / 7 {latest.expired && '· TIME EXPIRED'}</p>
+              <h1 style={{ color: TIERS[latest.points].color }}>{TIERS[latest.points].name} <small>+{latest.points}</small></h1>
+              <p>{latest.submitted ? `You answered ${latest.submitted}.` : 'No answer submitted.'}</p>
+              {latest.canonical && <p>Accepted as <strong>{latest.canonical}</strong></p>}
+              {latest.fact && <p>{latest.fact}</p>}
+              <p>Other answers: {latest.examples.join(', ')}</p>
+              <p>Uncharted: <strong>{latest.uncharted}</strong></p>
+              <div className="buttons">
+                <button className="primary" disabled={busy} onClick={() => void act({ action: 'next', id: game.id })}>Next question</button>
+                {latest.points === 0 && latest.submitted && <button onClick={() => {
+                  void send({ action: 'report', id: game.id, roundId: latest.id, answer: latest.submitted })
+                    .then(() => setNotice('Answer reported.')).catch(() => setNotice('Could not send report.'));
+                }}>Report missing answer</button>}
+              </div>
+            </>}
+            {notice && <p role="status">{notice}</p>}
+          </section>
+          <Ocean score={score} points={latest?.points} reduced={reduced} />
+        </div>
+      </>}
+      {page !== 'menu' && page !== 'game' && <section className="game-panel secondary-page">
+        <button className="plain" onClick={menu}>← Menu</button>
+        {page === 'expeditions' && <><h1>Expeditions</h1><p>Choose a category for a seven-question dive.</p>
+          <div className="mode-list">{profile?.packs.map((pack) => <button key={pack} disabled={busy} onClick={() => play('expedition', pack)}>{pack} <span>↗</span></button>)}</div></>}
+        {page === 'archive' && <><h1>Dive Log</h1>{profile?.archive.length ? <ul>
+          {profile.archive.map((day) => <li key={day}><button disabled={busy} onClick={() => play('archive', undefined, day)}>#{challengeNumber(day)} · {day}</button></li>)}
+        </ul> : <p>No archived challenges yet.</p>}</>}
+        {page === 'leaderboard' && <><h1>Daily Leaderboard</h1>{profile?.leaders.length ? <ol>
+          {profile.leaders.map((leader, index) => <li key={index}>{leader.name} · {leader.score} pts</li>)}</ol> : <p>No ranked dives have been completed today.</p>}</>}
+        {page === 'stats' && <><h1>Your dives</h1>{profile && <>
+          <dl className="stats">
+            <div><dt>Completed</dt><dd>{profile.games}</dd></div><div><dt>Best score</dt><dd>{profile.best}</dd></div>
+            <div><dt>Average</dt><dd>{profile.average}</dd></div><div><dt>Daily streak</dt><dd>{profile.streak}</dd></div>
+            <div><dt>Longest streak</dt><dd>{profile.longest}</dd></div><div><dt>Total points</dt><dd>{profile.points}</dd></div>
+          </dl>
+          {profile.history.length > 0 && <><h2>Recent dives</h2><ul>{profile.history.map((item) => <li key={item.id}>
+            <button disabled={busy} onClick={() => void act({ action: 'resume', id: item.id })}>{item.pack ?? modes[item.mode as Mode]} · {item.score} pts</button>
+          </li>)}</ul></>}
+        </>}</>}
+        {page === 'settings' && <><h1>Settings</h1><label><input type="checkbox" checked={reduced} onChange={(event) => {
+          setReduced(event.target.checked);
+          localStorage.setItem('abyssiq-reduced', String(event.target.checked));
+        }} /> Reduce motion</label></>}
+      </section>}
+    </main>
+    <footer>ABYSSIQ <span>·</span> Curated rarity trivia</footer>
+  </>;
+}
