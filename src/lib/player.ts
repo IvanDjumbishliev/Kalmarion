@@ -13,8 +13,11 @@ export async function guestId() {
   const jar = await cookies();
   const id = jar.get(GUEST)?.value;
   if (id && /^[0-9a-f-]{36}$/i.test(id)) {
-    const player = await db.player.findUnique({ where: { id }, select: { id: true } });
-    if (player) return player.id;
+    const [player, owner] = await Promise.all([
+      db.player.findUnique({ where: { id }, select: { id: true } }),
+      db.userProfile.findUnique({ where: { playerId: id }, select: { id: true } }),
+    ]);
+    if (player && !owner) return player.id;
   }
   const guest = await db.player.create({ data: {} });
   jar.set(GUEST, guest.id, {

@@ -1,0 +1,111 @@
+import { z } from 'zod';
+import { sameSite, signedInProfile } from '../../../lib/auth';
+import { db } from '../../../lib/db';
+import { matchAnswer, normalize, utcDay } from '../../../lib/scoring';
+
+const award = z.union([z.literal(15), z.literal(35), z.literal(60), z.literal(85), z.literal(100)]);
+const question = z.object({
+  id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
+  prompt: z.string().trim().min(8).max(400),
+  category: z.string().trim().min(2).max(80),
+  subcategory: z.string().trim().min(2).max(80),
+  difficulty: z.enum(['easy', 'mixed', 'hard']),
+  sources: z.array(z.url()).min(1).max(20),
+  published: z.boolean(),
+  answers: z.array(z.object({
+    canonical: z.string().trim().min(1).max(160), points: award,
+    aliases: z.array(z.string().trim().min(1).max(160)).max(25),
+    fact: z.string().trim().max(600).optional(),
+  })).min(2).max(150),
+}).superRefine((item, ctx) => {
+  const claimed = new Set<string>();
+  if (item.answers.filter(({ points }) => points === 100).length !== 1) {
+    ctx.addIssue({ code: 'custom', message: 'A question needs exactly one Uncharted answer.' });
+  }
+  for (const answer of item.answers) {
+    for (const key of new Set([answer.canonical, ...answer.aliases].map(normalize))) {
+      if (!key || claimed.has(key)) ctx.addIssue({ code: 'custom', message: 'Answer names and aliases must be distinct across answers.' });
+      claimed.add(key);
+    }
+  }
+});
+
+const action = z.discriminatedUnion('action', [
+  z.object({ action: z.literal('import'), questions: z.array(question).min(1).max(100) }),
+  z.object({ action: z.literal('test'), question: z.string().max(80), answer: z.string().max(160) }),
+  z.object({ action: z.literal('publish'), question: z.string().max(80), published: z.boolean() }),
+  z.object({ action: z.literal('schedule'), day: z.iso.date(), ids: z.array(z.string().max(80)).length(7) }),
+  z.object({ action: z.literal('dismiss'), report: z.uuid() }),
+]);
+
+export async function GET() {
+  const admin = await signedInProfile();
+  if (admin?.role !== 'admin') return Response.json({ error: 'Forbidden.' }, { status: 403 });
+  const [questions, reports, completedGames] = await Promise.all([
+    db.question.findMany({ take: 100, orderBy: { updatedAt: 'desc' },
+      include: { versions: { orderBy: { revision: 'desc' }, take: 1, include: { answers: { include: { aliases: true } } } } } }),
+    db.answerReport.findMany({ take: 100, orderBy: { createdAt: 'desc' },
+      include: { round: { select: { version: { select: { prompt: true, questionId: true } } } } } }),
+    db.dive.count({ where: { completedAt: { not: null } } }),
+  ]);
+  return Response.json({ questions, reports, completedGames });
+}
+
+export async function POST(request: Request) {
+  const admin = sameSite(request) && await signedInProfile();
+  if (!admin || admin.role !== 'admin') return Response.json({ error: 'Forbidden.' }, { status: 403 });
+  const parsed = action.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: parsed.error.issues[0]?.message ?? 'Invalid action.' }, { status: 400 });
+  const command = parsed.data;
+  try {
+    const value = await db.$transaction(async (tx) => {
+      let target: string;
+      if (command.action === 'import') {
+        for (const { id, answers, prompt, sources, ...metadata } of command.questions) {
+          await tx.question.upsert({ where: { id }, create: { id, ...metadata }, update: metadata });
+          const previous = await tx.questionVersion.findFirst({ where: { questionId: id }, orderBy: { revision: 'desc' } });
+          await tx.questionVersion.create({ data: {
+            questionId: id, revision: (previous?.revision ?? 0) + 1, prompt, sources,
+            answers: { create: answers.map(({ canonical, aliases, ...answer }) => ({
+              ...answer, canonical, normalized: normalize(canonical),
+              aliases: { create: [...new Set(aliases.map(normalize))].filter((alias) => alias !== normalize(canonical))
+                .map((normalized) => ({ normalized })) },
+            })) },
+          } });
+        }
+        target = command.questions.map(({ id }) => id).join(',');
+      } else if (command.action === 'test') {
+        const version = await tx.questionVersion.findFirst({
+          where: { questionId: command.question }, orderBy: { revision: 'desc' },
+          include: { answers: { include: { aliases: true } } },
+        });
+        const matched = matchAnswer(command.answer, version?.answers ?? []);
+        return { canonical: matched?.canonical, points: matched?.points ?? 0 };
+      } else if (command.action === 'publish') {
+        await tx.question.update({ where: { id: command.question }, data: { published: command.published } });
+        target = command.question;
+      } else if (command.action === 'dismiss') {
+        await tx.answerReport.delete({ where: { id: command.report } });
+        target = command.report;
+      } else {
+        if (command.day <= utcDay() || new Set(command.ids).size !== 7) throw new Error('Choose a future UTC date and seven distinct questions.');
+        const questions = await tx.question.findMany({
+          where: { id: { in: command.ids }, published: true },
+          include: { versions: { take: 1, orderBy: { revision: 'desc' } } },
+        });
+        if (questions.length !== 7) throw new Error('All seven questions must be published.');
+        await tx.daily.create({ data: {
+          day: command.day, questions: { create: command.ids.map((id, position) => ({
+            position, versionId: questions.find((item) => item.id === id)!.versions[0].id,
+          })) },
+        } });
+        target = command.day;
+      }
+      await tx.adminAuditLog.create({ data: { userId: admin.id, action: command.action, target } });
+      return { ok: true };
+    });
+    return Response.json(value);
+  } catch {
+    return Response.json({ error: 'The change could not be saved. Check question IDs, publication status, and schedule dates.' }, { status: 409 });
+  }
+}
