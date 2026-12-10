@@ -73,7 +73,7 @@ async function latestQuestions(category?: string) {
     where: { published: true, ...(category ? { category } : {}) },
     include: { versions: { orderBy: { revision: 'desc' }, take: 1, select: { id: true, questionId: true } } },
   });
-  return questions.flatMap(({ versions }) => versions);
+  return questions.flatMap(({ category, versions }) => versions.map((version) => ({ ...version, category })));
 }
 
 export async function startDive(player: string, mode: Mode, pack?: string, date?: string) {
@@ -96,7 +96,15 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
     const seen = new Set(recent.map(({ version }) => version.questionId));
     const shuffled = bank.map((question) => ({ question, random: randomInt(2 ** 31) }))
       .sort((a, b) => Number(seen.has(a.question.questionId)) - Number(seen.has(b.question.questionId)) || a.random - b.random);
-    versions = shuffled.slice(0, ROUND_COUNT).map(({ question }) => question.id);
+    const usedCategories = new Set<string>();
+    const distinct = shuffled.filter(({ question }) => {
+      if (seen.has(question.questionId) || usedCategories.has(question.category)) return false;
+      usedCategories.add(question.category);
+      return true;
+    });
+    const first = new Set(distinct);
+    versions = [...distinct, ...shuffled.filter((entry) => !first.has(entry))]
+      .slice(0, ROUND_COUNT).map(({ question }) => question.id);
     if (versions.length !== ROUND_COUNT) throw new DiveError('This expedition needs more published questions.', 409);
   }
   const now = Date.now();

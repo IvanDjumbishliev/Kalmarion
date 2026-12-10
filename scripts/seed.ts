@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { questions } from './legacy-questions.mjs';
 import { scienceQuestions } from './science';
+import { mathematicsQuestions } from './mathematics';
 import { normalize } from '../src/lib/scoring';
 
 const db = new PrismaClient();
@@ -52,6 +53,7 @@ const bank = [
   })),
   ...stateQuestions,
   ...scienceQuestions,
+  ...mathematicsQuestions,
 ];
 
 async function seed() {
