@@ -1,13 +1,22 @@
 export const TIERS = {
   0: { name: 'Incorrect', symbol: '⬛', color: '#f27480' },
-  15: { name: 'Surface', symbol: '⬜', color: '#a8bdd1' },
-  35: { name: 'Drift', symbol: '🟦', color: '#48d9f5' },
+  10: { name: 'Surface', symbol: '⬜', color: '#b5c9c7' },
+  15: { name: 'Overthought', symbol: '🟧', color: '#ffb28e' },
+  30: { name: 'Drift', symbol: '🟦', color: '#65d9ff' },
   60: { name: 'Twilight', symbol: '🟩', color: '#45e6af' },
   85: { name: 'Abyssal', symbol: '🟪', color: '#ac87ff' },
   100: { name: 'Uncharted', symbol: '🟨', color: '#ffd66b' },
 } as const;
 
-export type Points = keyof typeof TIERS;
+export type CurrentPoints = keyof typeof TIERS;
+export type Points = CurrentPoints | 35;
+export const SCORING_VERSION = 2;
+
+export function rarityFor(points: Points, version = SCORING_VERSION) {
+  if (points === 35) return TIERS[30];
+  if (version === 1 && points === 15) return TIERS[10];
+  return TIERS[points];
+}
 export const ROUND_COUNT = 7;
 export const ROUND_DURATION = 25_000;
 export const ZONES = [

@@ -31,6 +31,7 @@ model QuestionVersion {
   id         String   @id @default(uuid())
   questionId String
   revision   Int
+  scoringVersion Int @default(2)
   prompt     String
   sources    String[]
   createdAt  DateTime @default(now())

@@ -3,7 +3,7 @@ import { sameSite, signedInProfile } from '../../../lib/auth';
 import { db } from '../../../lib/db';
 import { matchAnswer, normalize, utcDay } from '../../../lib/scoring';
 
-const award = z.union([z.literal(15), z.literal(35), z.literal(60), z.literal(85), z.literal(100)]);
+const award = z.union([z.literal(10), z.literal(15), z.literal(30), z.literal(60), z.literal(85), z.literal(100)]);
 const question = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
   prompt: z.string().trim().min(8).max(400),

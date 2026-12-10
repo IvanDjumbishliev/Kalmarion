@@ -23,7 +23,7 @@ export function validateCatalog(catalog: CatalogQuestion[]) {
     const canonicals: string[] = [];
     let last = 0;
     for (const { canonical, points, aliases } of question.answers) {
-      if (!points || !Object.hasOwn(TIERS, points) || points < last) fail('invalid rarity or out-of-order tier');
+      if (!points || !(points === 35 || Object.hasOwn(TIERS, points)) || points < last) fail('invalid rarity or out-of-order tier');
       last = points;
       canonicals.push(normalize(canonical));
       for (const word of [canonical, ...aliases]) {

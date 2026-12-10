@@ -34,7 +34,7 @@ export function publicDive(dive: LoadedDive, now = Date.now()) {
       return {
         id: round.id, number: round.position + 1, prompt: round.version.prompt,
         category: round.version.question.category, submitted: round.submission ?? '',
-        canonical: round.canonical, points: round.points as Points, expired: round.expired,
+        canonical: round.canonical, points: round.points as Points, scoringVersion: round.version.scoringVersion, expired: round.expired,
         fact: current?.fact ?? null, uncharted: uncharted?.canonical ?? null,
         examples: round.version.answers.filter((answer) => answer !== current && answer !== uncharted)
           .sort((a, b) => a.points - b.points).slice(0, 3).map((answer) => answer.canonical),

@@ -1,6 +1,7 @@
 import { PrismaClient } from '@prisma/client';
 import { expandedCatalog } from './catalog';
 import { starterCatalog } from './catalog/starter';
+import { currentAward } from './catalog/scoring-edition';
 import { validateCatalog } from './catalog/validate';
 import { normalize } from '../src/lib/scoring';
 
@@ -27,7 +28,7 @@ async function seed() {
       revision: currentRevision,
       prompt, sources,
       answers: { create: answers.map(({ canonical, aliases, points }) => ({
-        canonical, normalized: normalize(canonical), points,
+        canonical, normalized: normalize(canonical), points: currentAward(id, canonical, points),
         aliases: { create: aliases.map((alias) => ({ normalized: normalize(alias) })) },
       })) },
     };

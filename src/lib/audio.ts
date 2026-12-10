@@ -35,14 +35,14 @@ export function applyAudio(settings: AudioSettings) {
 
 const pitches = {
   start: [261, 392], submit: [330], wrong: [230, 160],
-  surface: [349], drift: [330, 440], twilight: [330, 494, 587],
+  surface: [349], overthought: [415, 330, 392], drift: [330, 440], twilight: [330, 494, 587],
   abyssal: [233, 349, 523], uncharted: [392, 523, 659, 784], warning: [587],
   unlock: [330, 415, 494, 659], partyTurn: [460, 615], pressureLoss: [290, 196, 146],
   partyEnd: [261, 330, 392, 523],
 };
 
 export const rarityCue = {
-  0: 'wrong', 15: 'surface', 35: 'drift', 60: 'twilight', 85: 'abyssal', 100: 'uncharted',
+  0: 'wrong', 10: 'surface', 15: 'overthought', 30: 'drift', 35: 'drift', 60: 'twilight', 85: 'abyssal', 100: 'uncharted',
 } as const;
 
 export function cue(event: keyof typeof pitches, settings: AudioSettings) {

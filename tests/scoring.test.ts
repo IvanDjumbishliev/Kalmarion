@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchAnswer, normalize, ROUND_COUNT, TIERS, challengeNumber, zoneIndex } from '../src/lib/scoring';
+import { matchAnswer, normalize, ROUND_COUNT, TIERS, rarityFor, challengeNumber, zoneIndex } from '../src/lib/scoring';
 import { unlockedCharacter } from '../src/lib/characters';
 import { parseQuestionCsv } from '../src/lib/csv';
 
@@ -22,7 +22,7 @@ describe('answer matching', () => {
 });
 
 it('preserves the six rarity scores and the 700-point ceiling', () => {
-  expect(Object.keys(TIERS).map(Number)).toEqual([0, 15, 35, 60, 85, 100]);
+  expect(Object.keys(TIERS).map(Number)).toEqual([0, 10, 15, 30, 60, 85, 100]);
   expect(ROUND_COUNT * 100).toBe(700);
   expect([0, 99, 100, 599, 600, 699, 700].map(zoneIndex)).toEqual([0, 0, 1, 5, 6, 6, 7]);
 });
@@ -55,4 +55,10 @@ it('unlocks all divers exactly at their published streak boundaries', async () =
   }
   expect(streakLengths(['2026-01-03', '2026-01-01', '2026-01-02', '2026-01-02'], '2026-01-05'))
     .toEqual({ longest: 3, streak: 0 });
+});
+
+it('retains the original tier for historical award snapshots', () => {
+  expect(rarityFor(15, 1).name).toBe('Surface');
+  expect(rarityFor(15, 2).name).toBe('Overthought');
+  expect(rarityFor(35, 1).name).toBe('Drift');
 });
