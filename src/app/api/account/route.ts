@@ -3,6 +3,7 @@ import { credentials, sameSite, signedInProfile } from '../../../lib/auth';
 import { allowAttempt, requestAddress } from '../../../lib/rate-limit';
 import { db } from '../../../lib/db';
 import { makePassword, verifyPassword } from '../../../lib/password';
+import { removePressureIdentity } from '../../../lib/pressure';
 import { guestId } from '../../../lib/player';
 
 export async function GET() {
@@ -53,6 +54,8 @@ export async function DELETE(request: Request) {
     return Response.json({ error: 'Could not verify your password.' }, { status: 403 });
   }
   await db.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT id FROM "Player" WHERE id = ${profile.playerId} FOR UPDATE`;
+    await removePressureIdentity(tx, profile.playerId);
     await tx.friendBlock.deleteMany({ where: { OR: [{ ownerId: profile.id }, { targetId: profile.id }] } });
     await tx.socialReport.deleteMany({ where: { OR: [{ reporterId: profile.id }, { targetId: profile.id }] } });
     await tx.roomInvitation.deleteMany({ where: { OR: [{ senderId: profile.id }, { receiverId: profile.id }] } });

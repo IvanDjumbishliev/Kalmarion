@@ -85,6 +85,55 @@ function view(code: string, state: State, player: string, now: number) {
 
 export type RoomView = ReturnType<typeof view>;
 
+async function finishMatch(tx: Prisma.TransactionClient, code: string, state: State, winner?: Participant) {
+  state.phase = 'finished';
+  state.winner = winner?.id ?? null;
+  state.holder = null;
+  state.deadline = null;
+  state.event = winner ? `${winner.name} wins Pressure Party!` : 'Match ended.';
+  if (winner) await tx.pressureMatch.create({ data: {
+    roomCode: code, winnerId: winner.id, players: state.players.map(({ id }) => id),
+  } });
+}
+
+async function lockPlayer(tx: Prisma.TransactionClient, player: string) {
+  const [diver] = await tx.$queryRaw<{ character: string }[]>`
+    SELECT character FROM "Player" WHERE id = ${player} FOR KEY SHARE
+  `;
+  if (!diver) throw new DiveError('Player unavailable.', 404);
+  return diver;
+}
+
+export async function removePressureIdentity(tx: Prisma.TransactionClient, player: string) {
+  const rooms = await tx.$queryRaw<{ code: string; state: State }[]>`
+    SELECT code, state FROM "PressureRoom"
+    WHERE state->'players' @> jsonb_build_array(jsonb_build_object('id', ${player}::text))
+    ORDER BY code FOR UPDATE
+  `;
+  for (const { code, state } of rooms) {
+    const next = state.holder === player ? nextHolder(state) : state.holder;
+    state.players = state.players.filter(({ id }) => id !== player);
+    state.event = 'A diver left the room.';
+    if (state.host === player) state.host = state.players[0]?.id ?? '';
+    if (state.winner === player) state.winner = null;
+    if (state.phase === 'match') {
+      const remaining = state.players.filter(({ lives }) => lives > 0);
+      if (remaining.length <= 1) await finishMatch(tx, code, state, remaining[0]);
+      else if (state.holder === player) {
+        state.holder = next;
+        state.turn = randomUUID();
+      }
+    }
+    await tx.pressureRoom.update({ where: { code }, data: { state: { ...state } } });
+  }
+  await tx.$executeRaw`
+    UPDATE "PressureMatch"
+    SET players = players - ${player}::text,
+        "winnerId" = CASE WHEN "winnerId" = ${player} THEN '' ELSE "winnerId" END
+    WHERE players ? ${player} OR "winnerId" = ${player}
+  `;
+}
+
 async function step(tx: Prisma.TransactionClient, code: string, state: State, now: number) {
   if (!state.players.some(({ id, seen }) => id === state.host && now - seen < ACTIVE_WINDOW)) {
     const connected = state.players.find(({ seen }) => now - seen < ACTIVE_WINDOW);
@@ -96,14 +145,7 @@ async function step(tx: Prisma.TransactionClient, code: string, state: State, no
   state.event = `${holder.name} lost a life to the pressure.`;
   const remaining = state.players.filter(({ lives }) => lives > 0);
   if (remaining.length === 1) {
-    state.phase = 'finished';
-    state.winner = remaining[0].id;
-    state.holder = null;
-    state.deadline = null;
-    state.event = `${remaining[0].name} wins Pressure Party!`;
-    await tx.pressureMatch.create({ data: {
-      roomCode: code, winnerId: remaining[0].id, players: state.players.map(({ id }) => id),
-    } });
+    await finishMatch(tx, code, state, remaining[0]);
     return;
   }
   state.holder = nextHolder(state);
@@ -112,27 +154,29 @@ async function step(tx: Prisma.TransactionClient, code: string, state: State, no
 
 export async function pressure(player: string, command: Command): Promise<RoomView> {
   if (command.action === 'create' || command.action === 'start') await dailyQuestions(utcDay());
-  const diver = command.action === 'join' || command.action === 'create'
-    ? await db.player.findUnique({ where: { id: player }, select: { character: true } }) : null;
   if (command.action === 'create') {
-    const now = Date.now();
-    const state: State = {
-      phase: 'lobby', host: player, players: [participant(player, command.name, now, diver?.character)],
-      holder: null, deadline: null, version: null, prompt: '', used: [], winner: null, event: '',
-    };
-    const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
-    for (let attempt = 0; attempt < 5; attempt++) {
-      const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
-      const inserted = await db.pressureRoom.createMany({
-        data: { code, state: { ...state }, expiresAt: new Date(now + ROOM_DURATION) }, skipDuplicates: true,
-      });
-      if (inserted.count) return view(code, state, player, now);
-    }
-    throw new DiveError('Could not generate a room code.', 503);
+    return db.$transaction(async (tx) => {
+      const diver = await lockPlayer(tx, player);
+      const now = Date.now();
+      const state: State = {
+        phase: 'lobby', host: player, players: [participant(player, command.name, now, diver.character)],
+        holder: null, deadline: null, version: null, prompt: '', used: [], winner: null, event: '',
+      };
+      const alphabet = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const code = Array.from({ length: 6 }, () => alphabet[randomInt(alphabet.length)]).join('');
+        const inserted = await tx.pressureRoom.createMany({
+          data: { code, state: { ...state }, expiresAt: new Date(now + ROOM_DURATION) }, skipDuplicates: true,
+        });
+        if (inserted.count) return view(code, state, player, now);
+      }
+      throw new DiveError('Could not generate a room code.', 503);
+    });
   }
   const code = command.code;
   if (!code) throw new DiveError('Enter a room code.');
   return db.$transaction(async (tx) => {
+    const diver = command.action === 'join' ? await lockPlayer(tx, player) : undefined;
     const [row] = await tx.$queryRaw<{ state: unknown; expiresAt: Date }[]>`
       SELECT state, "expiresAt" FROM "PressureRoom" WHERE code = ${code} FOR UPDATE
     `;

@@ -19,7 +19,7 @@ export async function GET(request: Request) {
 
   if (scope.data === 'multiplayer') {
     const matches = await db.pressureMatch.groupBy({
-      by: ['winnerId'], _count: { winnerId: true },
+      by: ['winnerId'], where: { winnerId: { not: '' } }, _count: { winnerId: true },
       orderBy: [{ _count: { winnerId: 'desc' } }, { winnerId: 'asc' }], skip: page * size, take: size,
     });
     scores = matches.map(({ winnerId, _count }) => ({ playerId: winnerId, score: _count.winnerId }));
