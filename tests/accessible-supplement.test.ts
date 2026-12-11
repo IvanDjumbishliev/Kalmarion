@@ -6,6 +6,10 @@ import { expandedCatalog } from '../scripts/catalog';
 import { starterCatalog } from '../scripts/catalog/starter';
 import { validateCatalog } from '../scripts/catalog/validate';
 
+const rarityByQuestion = rarity.questions as Record<string, Record<string, {
+  points: number; reason: string; familiarityEstimate: string;
+}>>;
+
 describe('accessible question supplement', () => {
   it('adds exactly 30 distinct, sourced questions with broad answer pools', () => {
     expect(questions).toHaveLength(30);
@@ -20,7 +24,7 @@ describe('accessible question supplement', () => {
 
   it('gives every answer an explicit rarity rationale and exactly one Uncharted award', () => {
     for (const question of questions) {
-      const editorial = rarity.questions[question.id as keyof typeof rarity.questions];
+      const editorial = rarityByQuestion[question.id];
       expect(Object.keys(editorial), question.id).toHaveLength(question.answers.length);
       for (const answer of question.answers) {
         const decision = editorial[answer.canonical as keyof typeof editorial];

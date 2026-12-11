@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { sameSite, signedInProfile } from '../../../lib/auth';
 import { db } from '../../../lib/db';
-import { matchAnswer, normalize, normalizeAnswer, utcDay } from '../../../lib/scoring';
+import { matchAnswer, normalize, normalizeAnswer, utcDay, type Points } from '../../../lib/scoring';
+import { buildRarityReview, prepareRarityRevision } from '../../../lib/admin-rarity';
 
 const award = z.union([z.literal(10), z.literal(15), z.literal(30), z.literal(60), z.literal(85), z.literal(100)]);
 const alias = z.union([
@@ -44,6 +45,11 @@ const action = z.discriminatedUnion('action', [
   z.object({ action: z.literal('dismiss'), report: z.uuid() }),
   z.object({ action: z.literal('moderate'), target: z.uuid(), hide: z.boolean() }),
   z.object({ action: z.literal('frequency'), question: z.string().max(80) }),
+  z.object({
+    action: z.literal('publish-rarity'), question: z.string().max(80),
+    expectedRevision: z.number().int().min(1),
+    assignments: z.array(z.object({ canonical: z.string().min(1).max(160), points: award })).min(2).max(150),
+  }),
 ]);
 
 export async function GET(request: Request) {
@@ -107,15 +113,51 @@ export async function POST(request: Request) {
         const answer = matched.type === 'exact' || matched.type === 'alias' ? matched.answer : null;
         return { canonical: answer?.canonical, points: answer?.points ?? 0 };
       } else if (command.action === 'frequency') {
-        const version = await tx.questionVersion.findFirst({
-          where: { questionId: command.question }, orderBy: { revision: 'desc' }, select: { id: true },
+        const versions = await tx.questionVersion.findMany({
+          where: { questionId: command.question }, orderBy: { revision: 'desc' },
+          include: { answers: { include: { aliases: { select: { precise: true } } } } },
         });
-        if (!version) return { frequency: [] };
-        const counts = await tx.round.groupBy({
-          by: ['canonical'], where: { versionId: version.id, points: { gt: 0 } },
-          _count: { _all: true },
+        if (!versions.length) return { review: null };
+        const rounds = await tx.round.findMany({
+          where: {
+            versionId: { in: versions.map(({ id }) => id) }, points: { gt: 0 },
+            canonical: { not: null }, submittedAt: { not: null },
+          },
+          orderBy: [{ submittedAt: 'asc' }, { id: 'asc' }],
+          select: { canonical: true, submittedAt: true, dive: { select: { playerId: true } } },
         });
-        return { frequency: counts.map(({ canonical, _count }) => ({ canonical, total: _count._all })) };
+        const current = versions[0];
+        return { review: {
+          question: command.question, revision: current.revision,
+          ...buildRarityReview(current.answers.map((answer) => ({
+            canonical: answer.canonical, points: answer.points as Points, aliases: answer.aliases,
+          })), rounds.flatMap((round) => round.canonical && round.submittedAt ? [{
+            playerId: round.dive.playerId, canonical: round.canonical, submittedAt: round.submittedAt,
+          }] : []), current.scoringVersion),
+        } };
+      } else if (command.action === 'publish-rarity') {
+        await tx.$queryRaw`SELECT id FROM "Question" WHERE id = ${command.question} FOR UPDATE`;
+        const current = await tx.questionVersion.findFirst({
+          where: { questionId: command.question }, orderBy: { revision: 'desc' },
+          include: { answers: { include: { aliases: true } } },
+        });
+        if (!current) throw new Error('Question not found.');
+        if (current.revision !== command.expectedRevision) throw new Error('Question changed while you were reviewing it. Reload and try again.');
+        const revisedAnswers = prepareRarityRevision(current.answers, command.assignments);
+        const revision = current.revision + 1;
+        await tx.questionVersion.create({ data: {
+          questionId: command.question, revision, scoringVersion: 2,
+          prompt: current.prompt, sources: current.sources,
+          answers: { create: revisedAnswers.map((answer) => ({
+            canonical: answer.canonical, normalized: answer.normalized,
+            points: answer.points, fact: answer.fact,
+            aliases: { create: answer.aliases.map(({ normalized, precise }) => ({ normalized, precise })) },
+          })) },
+        } });
+        await tx.adminAuditLog.create({ data: {
+          userId: admin.id, action: command.action, target: `${command.question}@${revision}`,
+        } });
+        return { ok: true, revision };
       } else if (command.action === 'moderate') {
         if (command.hide) {
           await tx.userProfile.update({ where: { id: command.target }, data: { discoverable: false, displayName: 'Diver' } });
@@ -146,7 +188,15 @@ export async function POST(request: Request) {
       return { ok: true };
     });
     return Response.json(value);
-  } catch {
-    return Response.json({ error: 'The change could not be saved. Check question IDs, publication status, and schedule dates.' }, { status: 409 });
+  } catch (error) {
+    const rarityErrors = [
+      'Question not found.', 'Question changed while you were reviewing it. Reload and try again.',
+      'Provide exactly one rarity for each current answer.', 'A question needs exactly one Uncharted answer.',
+      'No rarity assignments changed.',
+    ];
+    const message = command.action === 'publish-rarity' && error instanceof Error && rarityErrors.includes(error.message)
+      ? error.message
+      : 'The change could not be saved. Check question IDs, publication status, and schedule dates.';
+    return Response.json({ error: message }, { status: 409 });
   }
 }

@@ -282,6 +282,13 @@ input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease
 .rarity-chart { list-style: none; padding: 0; }
 .rarity-chart li { display: grid; grid-template-columns: 6.4rem 1fr 2rem; align-items: center; gap: .5rem; }
 .rarity-chart meter { width: 100%; }
+.rarity-review { margin-block: 1rem; }
+.rarity-review .table-scroll { max-width: 100%; overflow-x: auto; overscroll-behavior-inline: contain; }
+.rarity-review table { width: 100%; min-width: 66rem; border-collapse: collapse; background: #04171d; font-size: .82rem; }
+.rarity-review th, .rarity-review td { padding: .55rem; border-bottom: 1px solid var(--edge); text-align: left; vertical-align: top; }
+.rarity-review thead th { position: sticky; top: 0; color: var(--cyan); background: #071b24; }
+.rarity-review tbody th { color: var(--ink); }
+.rarity-review select { min-width: 9rem; min-height: 2.4rem; }
 .volume { max-width: 20rem; margin-top: .65rem; }
 .volume input[type="range"] { display: block; padding: 0; border: 0; accent-color: var(--cyan); }
 .privacy-control { margin-block: 1rem; }

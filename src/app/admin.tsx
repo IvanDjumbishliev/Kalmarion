@@ -9,10 +9,32 @@ interface BankEntry {
   category: string;
   subcategory: string;
   difficulty: string;
-  versions: { prompt: string; sources: string[]; answers: {
+  versions: { revision: number; scoringVersion: number; prompt: string; sources: string[]; answers: {
     canonical: string; points: number; fact: string | null; aliases: { normalized: string; precise: string | null }[];
   }[] }[];
 }
+
+interface RarityReview {
+  question: string;
+  revision: number;
+  sampleSize: number;
+  unmappedSampleSize: number;
+  minimumSampleSize: number;
+  answers: {
+    canonical: string;
+    points: number;
+    tier: string;
+    validSubmissions: number;
+    observedFrequency: number | null;
+    potentialDisagreement: string | null;
+  }[];
+}
+
+const rarityTiers = [
+  { points: 10, name: 'Surface' }, { points: 15, name: 'Overthought' },
+  { points: 30, name: 'Drift' }, { points: 60, name: 'Twilight' },
+  { points: 85, name: 'Abyssal' }, { points: 100, name: 'Uncharted' },
+];
 
 interface Dashboard {
   completedGames: number;
@@ -35,6 +57,8 @@ export function Admin({ back }: { back: () => void }) {
   const [draft, setDraft] = useState('');
   const [busy, setBusy] = useState(false);
   const [search, setSearch] = useState('');
+  const [rarityReviews, setRarityReviews] = useState<Record<string, RarityReview>>({});
+  const [rarityDrafts, setRarityDrafts] = useState<Record<string, Record<string, number>>>({});
 
   async function load(query = '') {
     const response = await fetch('/api/admin?search=' + encodeURIComponent(query));
@@ -54,15 +78,32 @@ export function Admin({ back }: { back: () => void }) {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error);
-      if (result.frequency) {
-        setMessage(result.frequency.length ? result.frequency
-          .map(({ canonical, total }: { canonical: string; total: number }) => `${canonical}: ${total}`).join(' · ')
-          : 'No accepted submissions for this version.');
-        return;
+      setMessage(result.revision ? `Published scoring revision ${result.revision}. Historical games and schedules are unchanged.`
+        : result.ok ? 'Saved.' : result.canonical ? `${result.canonical} · ${result.points} points` : 'No accepted match.');
+      if (result.revision) {
+        setRarityReviews((current) => { const next = { ...current }; delete next[(command as { question: string }).question]; return next; });
+        setRarityDrafts((current) => { const next = { ...current }; delete next[(command as { question: string }).question]; return next; });
       }
-      setMessage(result.ok ? 'Saved.' : result.canonical ? `${result.canonical} · ${result.points} points` : 'No accepted match.');
       await load(search);
     } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not save.'); }
+    finally { setBusy(false); }
+  }
+
+  async function reviewRarity(question: string) {
+    setBusy(true);
+    try {
+      const response = await fetch('/api/admin', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'frequency', question }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error);
+      const review = result.review as RarityReview | null;
+      if (!review) throw new Error('Question version is unavailable.');
+      setRarityReviews((current) => ({ ...current, [question]: review }));
+      setRarityDrafts((current) => ({ ...current, [question]: Object.fromEntries(review.answers.map((answer) => [answer.canonical, answer.points])) }));
+      setMessage('Observed frequency uses each player’s first recorded valid answer for this question.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Could not load rarity review.'); }
     finally { setBusy(false); }
   }
 
@@ -107,7 +148,7 @@ export function Admin({ back }: { back: () => void }) {
       {data.questions.map((entry) => <details key={entry.id}><summary>{entry.versions[0].prompt} · {entry.published ? 'Published' : 'Draft'}</summary>
         <p>{entry.id} · {entry.category}</p>
         <div className="buttons">
-          <button disabled={busy} onClick={() => void send({ action: 'frequency', question: entry.id })}>Observed answers</button>
+          <button disabled={busy} onClick={() => void reviewRarity(entry.id)}>Review observed rarity</button>
           <button onClick={() => setDraft(JSON.stringify([exportQuestion(entry)], null, 2))}>Edit</button>
           <button disabled={busy} onClick={() => void send({ action: 'publish', question: entry.id, published: !entry.published })}>
             {entry.published ? 'Deactivate' : 'Publish'}
@@ -121,6 +162,45 @@ export function Admin({ back }: { back: () => void }) {
           <input id={`test-${entry.id}`} name="answer" required maxLength={160} />
           <button disabled={busy}>Test match</button>
         </form>
+        {rarityReviews[entry.id] && (() => {
+          const review = rarityReviews[entry.id];
+          const assignments = rarityDrafts[entry.id] ?? {};
+          const changed = review.answers.some((answer) => assignments[answer.canonical] !== answer.points);
+          const oneUncharted = review.answers.filter((answer) => assignments[answer.canonical] === 100).length === 1;
+          return <section className="rarity-review" aria-label={`Rarity review for ${entry.id}`}>
+            <h3>Rarity review · revision {review.revision}</h3>
+            <p>
+              Sample: {review.sampleSize} distinct players whose first recorded valid answer maps to the current answer list; at least {review.minimumSampleSize} are needed to flag a possible mismatch.
+              Frequencies are shares among mapped valid answers. {review.unmappedSampleSize > 0 && `${review.unmappedSampleSize} older answers did not match the current answer list and were excluded. `}
+              An answer with no submissions is marked “none observed,” not treated as proven rare.
+            </p>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Answer</th><th>Current tier</th><th>Valid submissions</th><th>Observed frequency</th><th>Sample size</th><th>Review signal</th><th>New tier</th></tr></thead>
+                <tbody>{review.answers.map((answer) => <tr key={answer.canonical}>
+                  <th scope="row">{answer.canonical}</th>
+                  <td>{answer.tier}</td>
+                  <td>{answer.validSubmissions}</td>
+                  <td>{answer.validSubmissions === 0 ? (review.sampleSize ? '0.0% · none observed' : 'No observations') : `${(answer.observedFrequency! * 100).toFixed(1)}%`}</td>
+                  <td>{review.sampleSize}</td>
+                  <td>{answer.potentialDisagreement ? `Possible mismatch: ${answer.potentialDisagreement}` : '—'}</td>
+                  <td><label className="sr-only" htmlFor={`rarity-${entry.id}-${answer.canonical}`}>New rarity for {answer.canonical}</label>
+                    <select id={`rarity-${entry.id}-${answer.canonical}`} value={assignments[answer.canonical] ?? answer.points}
+                      onChange={(event) => setRarityDrafts((current) => ({
+                        ...current, [entry.id]: { ...(current[entry.id] ?? assignments), [answer.canonical]: Number(event.target.value) },
+                      }))}>
+                      {rarityTiers.map((tier) => <option key={tier.points} value={tier.points}>{tier.name} · {tier.points}</option>)}
+                    </select>
+                  </td>
+                </tr>)}</tbody>
+              </table>
+            </div>
+            <button className="primary" disabled={busy || !changed || !oneUncharted} onClick={() => void send({
+              action: 'publish-rarity', question: entry.id, expectedRevision: review.revision,
+              assignments: review.answers.map(({ canonical }) => ({ canonical, points: assignments[canonical] })),
+            })}>Publish new rarity revision</button>
+          </section>;
+        })()}
       </details>)}
       <h2>Daily schedule</h2>
       <form onSubmit={(event) => {
