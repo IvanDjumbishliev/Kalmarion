@@ -69,7 +69,7 @@ async function capture() {
       if (visual) {
         const drawer = page.getByRole('button', { name: 'Open navigation' });
         await drawer.click();
-        await expect(page.getByRole('dialog')).toBeVisible();
+        await expect(page.getByRole('dialog')).toBeInViewport({ ratio: .99 });
         await shot('drawer');
         await page.keyboard.press('Escape');
         await expect(drawer).toBeFocused();
