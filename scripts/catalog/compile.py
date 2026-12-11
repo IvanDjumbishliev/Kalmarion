@@ -12,6 +12,17 @@ source = Path(sys.argv[1])
 output = Path(__file__).parent
 bank = defaultdict(list)
 
+# Keep the other answers' published tiers when removing the ineligible Vatican City.
+# Give the two Nidoran species equal credit where the original rank split the pair.
+point_corrections = {
+    "border-ita": {"Slovenia": 60},
+    "region-southern-europe": {"Portugal": 35},
+    "country-language-italian": {"Switzerland": 60},
+    "dex-type-poison": {"Nidoran♂": 15},
+    "dex-ability-poison-point": {"Nidoran♂": 15},
+    "dex-ability-rivalry": {"Nidoran♂": 15},
+}
+
 
 def rows(name):
     with (source / (name + ".csv")).open(encoding="utf-8-sig", newline="") as file:
@@ -51,20 +62,22 @@ def add(category, family, key, prompt, members, refs, minimum=4, maximum=145):
     for index, (name, aliases) in enumerate(ordered.values()):
         rank = index / max(1, len(ordered) - 2)
         points = 100 if index == len(ordered) - 1 else tiers[min(3, round(rank * 3))]
+        points = point_corrections.get(key, {}).get(name, points)
         accepted = {normal(alias): alias.strip() for alias in aliases if normal(alias) and candidates[normal(alias)] == 1
                     and normal(alias) != normal(name)}
         answers.append({"canonical": name, "aliases": list(accepted.values()), "points": points})
     bank[category].append({
         "id": key, "prompt": prompt, "category": category, "subcategory": family,
         "difficulty": "hard" if category in ("Animals", "Astronomy", "History") else "mixed",
-        "sources": refs, "answers": answers,
+        "sources": refs, "answers": sorted(answers, key=lambda answer: answer["points"]),
     })
 
 
 countries = json.loads((source / "countries.json").read_text())
 population = {row["countryiso3code"]: row["value"] or 0
               for row in json.loads((source / "population.json").read_text())[1]}
-members = {row["cca3"]: row for row in countries if row["unMember"]}
+# Some source snapshots marked Vatican City as a member. The Holy See is an observer.
+members = {row["cca3"]: row for row in countries if row["unMember"] and row["cca3"] != "VAT"}
 country_refs = ["https://github.com/mledoze/countries", "https://www.un.org/en/about-us/member-states"]
 familiar = {"USA": 3, "GBR": 3, "FRA": 3, "JPN": 3, "CAN": 3, "DEU": 3, "ITA": 3, "AUS": 3,
             "BRA": 3, "CHN": 3, "IND": 3, "RUS": 3, "ESP": 2, "MEX": 2, "EGY": 2, "GRC": 2}
@@ -96,12 +109,11 @@ for code, country in members.items():
             add("Languages", "Country languages", "language-in-" + code.lower(),
                 f'Name a language that the Countries reference records for {country["name"]["common"]}.',
                 languages, country_refs, minimum=3)
-for attribute, label in (("subregion", "UN subregion"),):
-    for region in sorted({country[attribute] for country in members.values()} - {""}):
-        region_pool = [code for code, country in members.items() if country[attribute] == region]
-        add("Geography", "World regions", "region-" + slug(region),
-            f'Which UN member state is in the {region} statistical subregion?',
-            country_pool(region_pool), [*country_refs, "https://unstats.un.org/unsd/methodology/m49/"])
+for region in sorted({country["subregion"] for country in members.values()} - {""}):
+    region_pool = [code for code, country in members.items() if country["subregion"] == region]
+    add("Geography", "World regions", "region-" + slug(region),
+        f'Which UN member state is listed in the {region} subregion in the Countries reference?',
+        country_pool(region_pool), country_refs)
 for lang in sorted({lang for country in members.values() for lang in country["languages"].values()}):
     add("Languages", "Country languages", "country-language-" + slug(lang),
         f'Which UN member state lists {lang} among its languages in the Countries reference?',
@@ -131,10 +143,16 @@ def poke_pool(ids):
 
 
 for generation in range(1, 10):
+    pool = poke_pool(key for key, row in species.items() if int(row["generation_id"]) == generation)
+    if generation == 1:
+        # Reviewed adjacent-letter transpositions, limited to this question.
+        typos = {"Bulbasaur": "Bulbasuar", "Charmander": "Charmadner", "Pikachu": "Pikahcu"}
+        for answer in pool:
+            if answer[0] in typos:
+                answer.append(typos[answer[0]])
     add("Games", "Pokédex generations", "dex-gen-" + str(generation),
         f'Name a Pokémon species introduced in Generation {generation}.',
-        poke_pool(key for key, row in species.items() if int(row["generation_id"]) == generation),
-        pokemon_source, maximum=160)
+        pool, pokemon_source, maximum=160)
 for combination in sorted({tuple(sorted(pair)) for pair in type_pairs.values()}):
     label = " and ".join(combination)
     qualifier = "only " if len(combination) == 1 else ""
@@ -228,9 +246,11 @@ for label, names in award_groups.items():
         winners = {row["film"].strip() for row in oscars if row["category"] in names and row["winner"] == "True"
                    and start <= int(row["year_ceremony"]) <= end and row["film"].strip()}
         people = "Which film won" if not label.startswith(("Actor", "Actress")) else "Which film featured the winner of"
+        films = sorted(winners, key=lambda film: (-film_acclaim[film], film))
         add("Movies", "Academy Awards", "oscar-" + slug(label) + "-" + str(start),
             f'{people} the Oscar for {label} at a ceremony held from {start} to {end}?',
-            sorted(winners, key=lambda film: (-film_acclaim[film], film)), oscar_refs, minimum=5)
+            [[film, "Birdman"] if film == "Birdman or (The Unexpected Virtue of Ignorance)" else film
+             for film in films], oscar_refs, minimum=5)
 
 nobel_refs = ["https://www.nobelprize.org/prizes/lists/all-nobel-prizes/",
               "https://github.com/ggb/nobel-prize-dataset/blob/main/nobel-prizes.csv"]
@@ -249,7 +269,8 @@ for key, label in nobel_names.items():
             "Literature" if key == "literature" else "General knowledge", "Nobel laureates",
             f'nobel-{key}-{start}',
             f'Name a laureate awarded the {label} prize in the Nobel listings between {start} and {start + 19}.',
-            [[" ".join(filter(None, (row["firstname"], row["surname"]))), row["surname"]] for row in selected],
+            [[unescape(" ".join(filter(None, (row["firstname"], row["surname"])))), unescape(row["surname"])]
+             for row in selected],
             nobel_refs, minimum=5)
 
 grammy_refs = ["https://www.grammy.com/awards", "https://github.com/wrotecode/Grammy_analysis"]
