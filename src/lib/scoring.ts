@@ -29,6 +29,23 @@ export function normalize(text: string) {
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
+function oneTypoApart(left: string, right: string) {
+  if (Math.abs(left.length - right.length) > 1) return false;
+  let a = 0;
+  let b = 0;
+  let edits = 0;
+  while (a < left.length && b < right.length) {
+    if (left[a] === right[b]) { a++; b++; continue; }
+    if (++edits > 1) return false;
+    if (left.length === right.length) {
+      if (left[a + 1] === right[b] && left[a] === right[b + 1]) { a += 2; b += 2; }
+      else { a++; b++; }
+    } else if (left.length > right.length) a++;
+    else b++;
+  }
+  return edits + Number(a < left.length || b < right.length) <= 1;
+}
+
 export function matchAnswer<T extends { normalized: string; aliases: { normalized: string }[] }>(
   submission: string, answers: T[],
 ) {
@@ -37,7 +54,11 @@ export function matchAnswer<T extends { normalized: string; aliases: { normalize
   const exact = answers.find((answer) => answer.normalized === name);
   if (exact) return exact;
   const matches = answers.filter(({ aliases }) => aliases.some((alias) => alias.normalized === name));
-  return matches.length === 1 ? matches[0] : undefined;
+  if (matches.length === 1) return matches[0];
+  if (matches.length > 1 || name.length < 6) return undefined;
+  const typoMatches = answers.filter((answer) => [answer.normalized, ...answer.aliases.map((alias) => alias.normalized)]
+    .some((candidate) => candidate.length >= 6 && oneTypoApart(name, candidate)));
+  return typoMatches.length === 1 ? typoMatches[0] : undefined;
 }
 
 export function zoneIndex(score: number) {

@@ -19,6 +19,22 @@ describe('answer matching', () => {
     expect(matchAnswer('UK', [...answers, { normalized: 'unknown', aliases: [{ normalized: 'uk' }] }])).toBeUndefined();
     expect(matchAnswer('UK', [...answers, { normalized: 'uk', aliases: [{ normalized: 'uk' }] }])?.normalized).toBe('uk');
   });
+  it('accepts one conservative typo in a long canonical name or alias', () => {
+    for (const typo of ['saopualo', 'saopauloo', 'saopaul', 'saopau1o']) {
+      expect(matchAnswer(typo, answers)).toBe(answers[1]);
+    }
+    const withAlias = [{ normalized: 'unitedkingdom', aliases: [{ normalized: 'greatbritain' }] }];
+    expect(matchAnswer('greatbritai', withAlias)).toBe(withAlias[0]);
+  });
+  it('rejects multiple typos, short-name fuzziness, and ambiguous near matches', () => {
+    expect(matchAnswer('saopau1x', answers)).toBeUndefined();
+    expect(matchAnswer('ul', answers)).toBeUndefined();
+    const ambiguous = [
+      { normalized: 'planet', aliases: [] },
+      { normalized: 'planer', aliases: [] },
+    ];
+    expect(matchAnswer('planel', ambiguous)).toBeUndefined();
+  });
 });
 
 it('preserves the six rarity scores and the 700-point ceiling', () => {
