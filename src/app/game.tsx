@@ -364,7 +364,7 @@ export function Game() {
           <span>{currentTitle}</span>
           <strong>{descending && sequence ? sequence.from / metresPerPoint : score} <small>/ 700</small></strong>
         </div>
-        <div className="dive-play" style={{ '--rarity': skin } as React.CSSProperties} data-tier={descending ? undefined : latest?.points}>
+        <div className={`dive-play${game.completed && !reviewLast && !round ? ' report-play' : ''}`} style={{ '--rarity': skin } as React.CSSProperties} data-tier={descending ? undefined : latest?.points}>
           <div className="dive-companion" data-descent={descending}>
             {diver === 'Pip' ? <PipSprite pose={descending ? 'descent' : latest?.points === 100 ? 'celebrate' : 'idle'} />
               : <PixelCreature name={diver} />}
@@ -375,7 +375,7 @@ export function Game() {
                   '--delay': `${i % 3 * 40}ms` } as React.CSSProperties} />)}
             </span>}
           </div>
-          <section className="dive-readout" aria-busy={busy || descending}>
+          <section className={`dive-readout${game.completed && !reviewLast && !round ? ' report-readout' : ''}`} aria-busy={busy || descending}>
             {descending && <div className="descent-status" role="status"><span>Descent in progress</span></div>}
             {!descending && (round ? <>
               <div className="round-meta"><span data-testid="round-counter" aria-label={`Question ${round.number} of 7`}>{String(round.number).padStart(2, '0')} / 07</span><strong data-time={seconds <= 5 ? 'urgent' : seconds <= 10 ? 'warning' : 'normal'}>{seconds}s</strong></div>
@@ -394,26 +394,40 @@ export function Game() {
                 </div>
               </form>
             </> : game.completed && !reviewLast ? <>
-              <p className="eyebrow">Dive report {game.competitive ? '· Ranked daily' : game.mode === 'daily' ? '· Practice' : ''}</p>
-              <h1 className="report-depth" data-testid="report-depth">{metres.format(score * metresPerPoint)} <small>m</small></h1>
-              <p className="report-score">{score} / 700 points {personalBest && <strong>· Personal best</strong>}</p>
-              <p>{oceanZone(score * metresPerPoint)} · {game.results.filter((result) => result.points).length} correct · {game.results.filter((result) => !result.points).length} incorrect</p>
-              <p>Average rarity score {Math.round(score / 7)} pts</p>
-              {bestResult && bestResult.points > 0 && <p>Best answer <strong>{bestResult.canonical ?? bestResult.submitted}</strong> · {bestResult.points} pts</p>}
-              {game.competitive && profile?.percentile != null && <p>Scored above {profile.percentile}% of today’s other ranked divers.</p>}
-              <div className="symbols" aria-label="Rarity breakdown">{game.results.map((result) => <span key={result.id} aria-label={rarityFor(result.points, result.scoringVersion).name}>{rarityFor(result.points, result.scoringVersion).symbol}</span>)}</div>
-              <div className="buttons">
+              <div className="dive-report">
+                <header className="report-heading">
+                  <p className="eyebrow">Dive report {game.competitive ? '· Ranked daily' : game.mode === 'daily' ? '· Practice' : ''}</p>
+                  <h1 className="report-depth" data-testid="report-depth">{metres.format(score * metresPerPoint)} <small>m</small></h1>
+                  <div className="report-scoreline">
+                    <p className="report-score">{score} / 700 points {personalBest && <strong>· Personal best</strong>}</p>
+                    <p>{oceanZone(score * metresPerPoint)} · {game.results.filter((result) => result.points).length} correct · {game.results.filter((result) => !result.points).length} incorrect</p>
+                  </div>
+                </header>
+                <section className="report-trace" aria-label="Dive highlights">
+                  <div className="symbols" aria-label="Rarity breakdown">{game.results.map((result, index) => <span key={result.id} data-points={result.points} aria-label={`${index + 1}: ${rarityFor(result.points, result.scoringVersion).name}`}>{rarityFor(result.points, result.scoringVersion).symbol}</span>)}</div>
+                  <div className="report-notes">
+                    <p>Average rarity score <strong>{Math.round(score / 7)} pts</strong></p>
+                    {bestResult && bestResult.points > 0 && <p>Best answer <strong>{bestResult.canonical ?? bestResult.submitted}</strong> · {bestResult.points} pts</p>}
+                    {game.competitive && profile?.percentile != null && <p>Scored above {profile.percentile}% of today’s other ranked divers.</p>}
+                  </div>
+                </section>
+                <div className="buttons report-actions">
                 <button className="primary" disabled={busy} onClick={() => play(game.mode as Mode, game.pack ?? undefined, game.day ?? undefined)}>Dive Again</button>
                 <button onClick={() => void share(true)}>Share results</button>
                 <button onClick={() => void share(false)}>Copy results</button>
                 <button type="button" onClick={menu}>Return to Menu</button>
+                </div>
+                <section className="report-log" aria-label="Answer log">
+                  <p className="eyebrow">Answer log</p>
+                  {game.results.map((result, index) => <details key={result.id}>
+                    <summary><span>{String(index + 1).padStart(2, '0')} · {rarityFor(result.points, result.scoringVersion).name}</span><strong>{result.points} pts</strong><small>{result.prompt}</small></summary>
+                    <p>{result.submitted || 'No answer'} · {rarityFor(result.points, result.scoringVersion).name}</p>
+                    <p>Uncharted: {result.uncharted}</p>
+                    {result.examples.length > 0 && <p>Also accepted: {result.examples.join(', ')}</p>}
+                    {result.fact && <p>{result.fact}</p>}
+                  </details>)}
+                </section>
               </div>
-              {game.results.map((result) => <details key={result.id}><summary>{result.prompt} · {result.points} pts</summary>
-                <p>{result.submitted || 'No answer'} · {rarityFor(result.points, result.scoringVersion).name}</p>
-                <p>Uncharted: {result.uncharted}</p>
-                {result.examples.length > 0 && <p>Also accepted: {result.examples.join(', ')}</p>}
-                {result.fact && <p>{result.fact}</p>}
-              </details>)}
             </> : null)}
             {!descending && !round && (!game.completed || reviewLast) && latest && <>
               <p className="eyebrow">QUESTION {latest.number} / 7 {latest.expired && '· TIME EXPIRED'}</p>
