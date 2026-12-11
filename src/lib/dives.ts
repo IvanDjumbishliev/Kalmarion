@@ -140,7 +140,8 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
 
 type Action =
   | { action: 'resume' | 'next'; id: string }
-  | { action: 'submit' | 'draft' | 'report'; id: string; roundId: string; answer: string };
+  | { action: 'report'; id: string; roundId: string }
+  | { action: 'submit' | 'draft'; id: string; roundId: string; answer: string };
 
 export async function updateDive(player: string, command: Action, receivedAt: number) {
   return db.$transaction(async (tx) => {
@@ -162,10 +163,10 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     const reload = async () => publicDive(await tx.dive.findUniqueOrThrow({ where: { id: dive.id }, include }));
     if (command.action === 'report') {
       const reported = dive.rounds.find((item) => item.id === command.roundId && item.points === 0);
-      if (!reported || !command.answer.trim()) throw new DiveError('Enter an answer to report.');
+      if (!reported?.submission) throw new DiveError('Only a submitted answer can be reported.');
       await tx.answerReport.upsert({
         where: { roundId: reported.id }, update: {},
-        create: { roundId: reported.id, answer: command.answer.trim() },
+        create: { roundId: reported.id, answer: reported.submission },
       });
       return publicDive(dive);
     }
