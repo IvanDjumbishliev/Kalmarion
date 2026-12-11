@@ -12,7 +12,8 @@ const body = z.union([
   z.object({ action: z.literal('report'), id, roundId: id }),
   z.object({ action: z.literal('explore'), id, roundId: id }),
   z.object({ action: z.literal('skip'), id, roundId: id }),
-  z.object({ action: z.enum(['submit', 'draft']), id, roundId: id, answer: z.string().max(160) }),
+  z.object({ action: z.enum(['submit', 'draft']), id, roundId: id, answer: z.string().max(160),
+    draftVersion: z.number().int().nonnegative().max(2_147_483_647).optional() }),
 ]);
 
 export async function POST(request: Request) {

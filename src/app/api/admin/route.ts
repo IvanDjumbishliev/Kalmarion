@@ -1,9 +1,13 @@
 import { z } from 'zod';
 import { sameSite, signedInProfile } from '../../../lib/auth';
 import { db } from '../../../lib/db';
-import { matchAnswer, normalize, utcDay } from '../../../lib/scoring';
+import { matchAnswer, normalize, normalizeAnswer, utcDay } from '../../../lib/scoring';
 
 const award = z.union([z.literal(10), z.literal(15), z.literal(30), z.literal(60), z.literal(85), z.literal(100)]);
+const alias = z.union([
+  z.string().trim().min(1).max(160),
+  z.object({ normalized: z.string().min(1).max(160), precise: z.string().max(160).nullable().optional() }),
+]);
 const question = z.object({
   id: z.string().regex(/^[a-z0-9][a-z0-9-]{0,79}$/),
   prompt: z.string().trim().min(8).max(400),
@@ -14,7 +18,7 @@ const question = z.object({
   published: z.boolean(),
   answers: z.array(z.object({
     canonical: z.string().trim().min(1).max(160), points: award,
-    aliases: z.array(z.string().trim().min(1).max(160)).max(25),
+    aliases: z.array(alias).max(25),
     fact: z.string().trim().max(600).optional(),
   })).min(2).max(150),
 }).superRefine((item, ctx) => {
@@ -23,7 +27,9 @@ const question = z.object({
     ctx.addIssue({ code: 'custom', message: 'A question needs exactly one Uncharted answer.' });
   }
   for (const answer of item.answers) {
-    for (const key of new Set([answer.canonical, ...answer.aliases].map(normalize))) {
+      const names = [answer.canonical, ...answer.aliases.map((item) => typeof item === 'string'
+        ? item : item.precise ?? item.normalized)];
+      for (const key of new Set(names.map(normalizeAnswer))) {
       if (!key || claimed.has(key)) ctx.addIssue({ code: 'custom', message: 'Answer names and aliases must be distinct across answers.' });
       claimed.add(key);
     }
@@ -80,8 +86,14 @@ export async function POST(request: Request) {
             questionId: id, revision: (previous?.revision ?? 0) + 1, prompt, sources,
             answers: { create: answers.map(({ canonical, aliases, ...answer }) => ({
               ...answer, canonical, normalized: normalize(canonical),
-              aliases: { create: [...new Set(aliases.map(normalize))].filter((alias) => alias !== normalize(canonical))
-                .map((normalized) => ({ normalized })) },
+              aliases: { create: [...new Map(aliases.map((item) => {
+                const value = typeof item === 'string'
+                  ? { normalized: normalize(item), precise: normalizeAnswer(item) }
+                  : { normalized: item.normalized, precise: item.precise ? normalizeAnswer(item.precise) : null };
+                return [`${value.precise ?? `legacy:${value.normalized}`}`, value] as const;
+              })).values()].filter((item) => item.precise
+                ? item.precise !== normalizeAnswer(canonical)
+                : item.normalized !== normalize(canonical)) },
             })) },
           } });
         }

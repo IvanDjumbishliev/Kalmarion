@@ -36,6 +36,9 @@ describe('Pressure Party answer acceptance', () => {
   it('passes only exact or unique alias matches, never uncertain spelling hints', () => {
     expect(canPassPressureAnswer(matchAnswer('Italy', answers))).toBe(true);
     expect(canPassPressureAnswer(matchAnswer('Italian Republic', answers))).toBe(true);
+    expect(canPassPressureAnswer(matchAnswer('AC/DC', [
+      { canonical: 'Track', normalized: 'track', aliases: [{ normalized: 'acdc', precise: 'ac/dc' }] },
+    ]))).toBe(true);
     expect(canPassPressureAnswer(matchAnswer('Itlay', answers))).toBe(false);
     expect(canPassPressureAnswer(matchAnswer('Chnia', answers))).toBe(false);
     expect(canPassPressureAnswer(matchAnswer('Not a place', answers))).toBe(false);

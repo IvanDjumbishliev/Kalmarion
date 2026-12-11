@@ -57,11 +57,13 @@ model Answer {
 }
 
 model AnswerAlias {
+  id         String  @id @default(uuid())
   answerId   String
   normalized String
+  precise    String?
   answer     Answer @relation(fields: [answerId], references: [id], onDelete: Cascade)
 
-  @@id([answerId, normalized])
+  @@unique([answerId, precise])
 }
 
 model Dive {
@@ -88,6 +90,8 @@ model Round {
   position    Int
   deadline    DateTime?
   draft       String          @default("")
+  draftVersion Int            @default(0)
+  rejectedSubmission String?
   submittedAt DateTime?
   submission  String?
   canonical   String?

@@ -48,48 +48,59 @@ function oneTypoApart(left: string, right: string) {
 
 // Keep punctuation that can change the meaning of mathematical or technical answers.
 export function normalizeAnswer(text: string) {
-  return text.toLowerCase().replaceAll('♀', 'female').replaceAll('♂', 'male')
+  return text.toLowerCase().replaceAll('♀', ' female').replaceAll('♂', ' male')
     .replace(/[−﹣－]/gu, '-').replace(/[⁄／]/gu, '/').normalize('NFKD').replace(/\p{M}/gu, '')
-    .replace(/\s+/gu, '');
+    .replace(/\s+/gu, ' ').trim();
 }
 
 export type MatchOutcome<T> =
   | { type: 'exact' | 'alias'; answer: T }
   | { type: 'spelling_hint' | 'ambiguous' | 'rejected' };
 
-export function matchAnswer<T extends { normalized: string; canonical?: string; aliases: { normalized: string }[] }>(
+export function matchAnswer<T extends { normalized: string; canonical?: string; aliases: { normalized: string; precise?: string | null }[] }>(
   submission: string, answers: T[],
 ) : MatchOutcome<T> {
   const name = normalize(submission);
   if (!name) return { type: 'rejected' };
 
   const precise = normalizeAnswer(submission);
-  // Dots in letter abbreviations (e.g. U.K.) remain compatible with stored aliases;
-  // symbols, fractions, and all numeric forms must match a canonical spelling exactly.
-  const protectedInput = /[+#/]/u.test(submission) || /\d/u.test(submission) || /(^|\s)-/u.test(submission);
+  const legacyInput = /^[\p{L}\p{N}.\s]+$/u.test(submission) &&
+    !(/\p{N}/u.test(submission) && /\s/u.test(submission));
+  const plainCanonical = (canonical?: string) => !!canonical && /^[\p{L}\s]+$/u.test(canonical);
+  const aliasMatches = (alias: { normalized: string; precise?: string | null }) => alias.precise
+    ? normalizeAnswer(alias.precise) === precise ||
+      (legacyInput && !/\p{N}/u.test(alias.precise) && !/\p{N}/u.test(submission) &&
+        normalizeAnswer(alias.precise).replaceAll('.', '') === precise.replaceAll('.', ''))
+    : legacyInput && alias.normalized === name;
   const exactCanonical = answers.filter((answer) => answer.canonical && normalizeAnswer(answer.canonical) === precise);
   if (exactCanonical.length === 1) return { type: 'exact', answer: exactCanonical[0] };
   if (exactCanonical.length > 1) return { type: 'ambiguous' };
 
-  // Legacy normalized values intentionally remain usable for ordinary words/abbreviations.
-  if (!protectedInput) {
-    const exact = answers.filter((answer) => answer.normalized === name);
+  // Legacy keys are lossy. Use them only when doing so cannot erase meaningful
+  // punctuation or merge separate numeric tokens.
+  if (legacyInput) {
+    const exact = answers.filter((answer) => plainCanonical(answer.canonical) && answer.normalized === name);
     if (exact.length === 1) return { type: 'exact', answer: exact[0] };
     if (exact.length > 1) return { type: 'ambiguous' };
-    const aliases = answers.filter(({ aliases }) => aliases.some((alias) => alias.normalized === name));
+    const aliases = answers.filter((answer) => plainCanonical(answer.canonical) && answer.aliases.some(aliasMatches));
     if (aliases.length === 1) return { type: 'alias', answer: aliases[0] };
     if (aliases.length > 1) return { type: 'ambiguous' };
   }
 
+  const preciseAliases = answers.filter((answer) => answer.aliases.some(aliasMatches));
+  if (preciseAliases.length === 1) return { type: 'alias', answer: preciseAliases[0] };
+  if (preciseAliases.length > 1) return { type: 'ambiguous' };
+
   // Fuzzy matching is only a hint. Never attempt it for numeric or punctuation-sensitive input.
-  if (protectedInput || name.length < 5) return { type: 'rejected' };
-  const typoMatches = answers.filter((answer) => [answer.normalized, ...answer.aliases.map((alias) => alias.normalized)]
+  if (/\p{N}/u.test(submission) || /[^\p{L}\s]/u.test(submission) || name.length < 4) return { type: 'rejected' };
+  const typoMatches = answers.filter((answer) => [
+    ...(plainCanonical(answer.canonical) ? [normalize(answer.canonical!)] : []),
+    ...answer.aliases.filter((alias) => /^[\p{L}\s]+$/u.test(alias.precise ?? alias.normalized))
+      .map((alias) => normalize(alias.precise ?? alias.normalized)),
+  ]
     .some((candidate) => {
-      if (!/^[\p{L}]+$/u.test(candidate)) return false;
-      return name.length === 5 && candidate.length === 5
-        ? oneTypoApart(name, candidate) && [...name].some((letter, index) => letter !== candidate[index] &&
-          name[index] === candidate[index + 1] && name[index + 1] === candidate[index])
-        : name.length >= 6 && candidate.length >= 6 && oneTypoApart(name, candidate);
+      if (!/^\p{L}+$/u.test(candidate) || candidate.length < 4) return false;
+      return oneTypoApart(name, candidate);
     }));
   return typoMatches.length === 1 ? { type: 'spelling_hint' } : typoMatches.length > 1 ? { type: 'ambiguous' } : { type: 'rejected' };
 }

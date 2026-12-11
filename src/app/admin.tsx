@@ -10,7 +10,7 @@ interface BankEntry {
   subcategory: string;
   difficulty: string;
   versions: { prompt: string; sources: string[]; answers: {
-    canonical: string; points: number; fact: string | null; aliases: { normalized: string }[];
+    canonical: string; points: number; fact: string | null; aliases: { normalized: string; precise: string | null }[];
   }[] }[];
 }
 
@@ -25,7 +25,7 @@ function exportQuestion(entry: BankEntry) {
   const { id, published, category, subcategory, difficulty, versions: [version] } = entry;
   return { id, published, category, subcategory, difficulty, prompt: version.prompt, sources: version.sources,
     answers: version.answers.map(({ canonical, points, fact, aliases }) => ({
-      canonical, points, ...(fact ? { fact } : {}), aliases: aliases.map(({ normalized }) => normalized),
+      canonical, points, ...(fact ? { fact } : {}), aliases: aliases.map(({ normalized, precise }) => ({ normalized, precise })),
     })) };
 }
 

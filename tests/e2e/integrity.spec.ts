@@ -29,32 +29,73 @@ test('a rejected guess keeps the round open, clears its draft, then accepts a re
   const start = await request.post('/api/dive', { data: { action: 'start', mode: 'endless' } });
   const initial: DiveView = await start.json();
   const round = await db.round.findUniqueOrThrow({ where: { id: initial.active!.id }, include: { version: { include: { answers: true } } } });
-  await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId: round.id, answer: 'qzxv987' } });
+  const deadline = Date.now() + 20_000;
+  await db.round.update({ where: { id: round.id }, data: { deadline: new Date(deadline) } });
+  const draftResponse = await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId: round.id, answer: 'qzxv987' } });
+  expect(draftResponse.status(), await draftResponse.text()).toBe(200);
   const rejected = await request.post('/api/dive', { data: {
     action: 'submit', id: initial.id, roundId: round.id, answer: 'qzxv987',
   } });
   const retry: DiveView = await rejected.json();
   expect(retry).toMatchObject({ id: initial.id, score: initial.score, answerFeedback: 'rejected' });
-  expect(retry.active).toMatchObject({ id: round.id, prompt: initial.active!.prompt, deadline: initial.active!.deadline, draft: '' });
+  expect(retry.active).toMatchObject({ id: round.id, prompt: initial.active!.prompt, deadline, draft: '' });
   expect(retry.results).toHaveLength(0);
   const saved = await db.round.findUniqueOrThrow({ where: { id: round.id } });
   expect(saved.draft).toBe('');
+  expect(saved.rejectedSubmission).toBe('qzxv987');
 
   const valid = round.version.answers.find(({ points }) => points === 100)!.canonical;
   const accepted = await request.post('/api/dive', { data: { action: 'submit', id: initial.id, roundId: round.id, answer: valid } });
   const finished: DiveView = await accepted.json();
   expect(finished.results).toHaveLength(1);
-  expect(finished.results[0]).toMatchObject({ submitted: valid, points: 100 });
+  expect(finished.results[0]).toMatchObject({ submitted: valid, points: 100, rejectedSubmission: 'qzxv987' });
 });
 
-test('a rejected draft cannot score when the round later times out', async ({ request }) => {
+test('a rejected submission survives timeout for reporting without scoring', async ({ request }) => {
   const initial: DiveView = await (await request.post('/api/dive', { data: { action: 'start', mode: 'endless' } })).json();
   const roundId = initial.active!.id;
-  await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId, answer: 'qzxv987' } });
-  await request.post('/api/dive', { data: { action: 'submit', id: initial.id, roundId, answer: 'qzxv987' } });
+  await db.round.update({ where: { id: roundId }, data: { deadline: new Date(Date.now() + 20_000) } });
+  const draftResponse = await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId, answer: 'qzxv987', draftVersion: 1 } });
+  expect(draftResponse.status(), await draftResponse.text()).toBe(200);
+  const reject = await request.post('/api/dive', { data: { action: 'submit', id: initial.id, roundId, answer: 'qzxv987', draftVersion: 2 } });
+  expect((await reject.json()).answerFeedback).toBe('rejected');
+  expect((await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId, answer: 'qzxv987', draftVersion: 1 } })).ok()).toBe(true);
+  expect(await db.round.findUniqueOrThrow({ where: { id: roundId } })).toMatchObject({
+    draft: '', draftVersion: 2, rejectedSubmission: 'qzxv987',
+  });
   await db.round.update({ where: { id: roundId }, data: { deadline: new Date(0) } });
   const expired: DiveView = await (await request.post('/api/dive', { data: { action: 'resume', id: initial.id } })).json();
-  expect(expired.results[0]).toMatchObject({ expired: true, submitted: '', points: 0 });
+  expect(expired.results[0]).toMatchObject({ expired: true, submitted: '', points: 0, rejectedSubmission: 'qzxv987' });
+  expect((await request.post('/api/dive', { data: { action: 'report', id: initial.id, roundId } })).ok()).toBe(true);
+  expect(await db.answerReport.findUniqueOrThrow({ where: { roundId } })).toMatchObject({ answer: 'qzxv987' });
+});
+
+test('submit reaches the server without waiting for a delayed autosave', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Endless Ocean' }).click();
+  await expect(page.getByLabel('Your answer')).toBeEnabled();
+  const id = await page.evaluate(() => localStorage.getItem('abyssiq-active'));
+  const state: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  const round = await db.round.findUniqueOrThrow({ where: { id: state.active!.id },
+    include: { version: { include: { answers: true } } } });
+  const valid = round.version.answers.find(({ points }) => points === 100)!.canonical;
+  await db.round.update({ where: { id: round.id }, data: { deadline: new Date(Date.now() + 1_500) } });
+
+  let markAutosave!: () => void;
+  const autosaveStarted = new Promise<void>((resolve) => { markAutosave = resolve; });
+  await page.route('**/api/dive', async (route) => {
+    if (route.request().postDataJSON()?.action === 'draft') {
+      markAutosave();
+      await new Promise<void>((resolve) => setTimeout(resolve, 1_800));
+    }
+    await route.continue();
+  });
+  await page.getByLabel('Your answer').fill(valid);
+  await autosaveStarted;
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expect.poll(async () => (await db.round.findUniqueOrThrow({ where: { id: round.id } })).points,
+    { timeout: 1_300 }).toBe(100);
+  await page.unroute('**/api/dive');
 });
 
 test('the reading phase is server-timed and early submissions do not change the round', async ({ request }) => {

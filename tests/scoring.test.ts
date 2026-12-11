@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { matchAnswer, normalize, ROUND_COUNT, TIERS, rarityFor, challengeNumber, zoneIndex } from '../src/lib/scoring';
+import { matchAnswer, normalize, normalizeAnswer, ROUND_COUNT, TIERS, rarityFor, challengeNumber, zoneIndex } from '../src/lib/scoring';
 import { unlockedCharacter } from '../src/lib/characters';
 import { parseQuestionCsv } from '../src/lib/csv';
 
@@ -15,6 +15,8 @@ describe('answer matching', () => {
     expect(matchAnswer('U.K.', answers)).toEqual({ type: 'alias', answer: answers[0] });
     expect(matchAnswer('são paulo', answers)).toEqual({ type: 'exact', answer: answers[1] });
     expect(matchAnswer('sao paulo city', answers)).toEqual({ type: 'alias', answer: answers[1] });
+    expect(matchAnswer('Nidoran female', [{ canonical: 'Nidoran♀', normalized: 'nidoranfemale', aliases: [] }]).type)
+      .toBe('exact');
   });
   it('rejects unmatched and ambiguous alternatives', () => {
     expect(matchAnswer('Universal Kingdom', answers)).toEqual({ type: 'rejected' });
@@ -60,6 +62,37 @@ describe('answer matching', () => {
     expect(matchAnswer('C++', math)).toEqual({ type: 'exact', answer: math[4] });
     expect(matchAnswer('C#', math)).toEqual({ type: 'exact', answer: math[5] });
     expect(matchAnswer('C', math)).toEqual({ type: 'exact', answer: math[3] });
+  });
+  it('does not let lossy normalization turn C into C++ or C#', () => {
+    expect(matchAnswer('C', [{ canonical: 'C++', normalized: 'c', aliases: [] }])).toEqual({ type: 'rejected' });
+    expect(matchAnswer('C', [{ canonical: 'C#', normalized: 'c', aliases: [] }])).toEqual({ type: 'rejected' });
+    expect(matchAnswer('C++', [{ canonical: 'C++', normalized: 'c', aliases: [] }]).type).toBe('exact');
+  });
+  it('matches punctuation and numeric aliases using their precise registered forms', () => {
+    const answers = [
+      { canonical: 'World War II', normalized: 'worldwarii', aliases: [{ normalized: 'ww2', precise: 'ww2' }] },
+      { canonical: 'Song', normalized: 'song', aliases: [{ normalized: 'acdc', precise: 'ac/dc' }] },
+    ];
+    expect(matchAnswer('WW2', answers)).toEqual({ type: 'alias', answer: answers[0] });
+    expect(matchAnswer('AC/DC', answers)).toEqual({ type: 'alias', answer: answers[1] });
+    expect(matchAnswer('ACDC', answers)).toEqual({ type: 'rejected' });
+    expect(matchAnswer('AC/DC', [{ canonical: 'Song', normalized: 'song', aliases: [{ normalized: 'acdc' }] }]))
+      .toEqual({ type: 'rejected' });
+    expect(matchAnswer('WW2', [{ canonical: 'World War II', normalized: 'worldwarii', aliases: [{ normalized: 'ww2' }] }]).type)
+      .toBe('alias');
+    expect(matchAnswer('1 2', [{ canonical: '12', normalized: '12', aliases: [] }])).toEqual({ type: 'rejected' });
+    expect(normalizeAnswer('1 2')).not.toBe(normalizeAnswer('12'));
+  });
+  it('gives conservative short-word spelling hints and rejects ambiguous suggestions', () => {
+    for (const [typo, answer] of [['Jpan', 'Japan'], ['Itlay', 'Italy'], ['Chnia', 'China'], ['Frnace', 'France']]) {
+      expect(matchAnswer(typo, [{ canonical: answer, normalized: normalize(answer), aliases: [] }]))
+        .toEqual({ type: 'spelling_hint' });
+    }
+    const close = [
+      { canonical: 'Japan', normalized: 'japan', aliases: [] },
+      { canonical: 'Juan', normalized: 'juan', aliases: [] },
+    ];
+    expect(matchAnswer('Jpan', close)).toEqual({ type: 'ambiguous' });
   });
 });
 

@@ -90,7 +90,8 @@ export function Game() {
   const field = useRef<HTMLInputElement>(null);
   const longestSeen = useRef<number | null>(null);
   const outgoingDrafts = useRef(Promise.resolve());
-  const queuedDraft = useRef<{ action: string; id: string; roundId: string; answer: string } | null>(null);
+  const draftVersion = useRef(0);
+  const queuedDraft = useRef<{ action: string; id: string; roundId: string; answer: string; draftVersion: number } | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const explorerRequests = useRef(new Set<string>());
   const explorerGeneration = useRef(0);
@@ -161,7 +162,6 @@ export function Game() {
     setError('');
     setNotice('');
     try {
-      if ('action' in command && (command.action === 'resume' || command.action === 'submit' || command.action === 'skip')) await flushDraft();
       const state = await send(command);
       if (state.answerFeedback) {
         setAnswerFeedback(state.answerFeedback);
@@ -239,11 +239,15 @@ export function Game() {
       void refreshProfile().then(async () => {
         if (!active) return null;
         let state = await send({ action: 'resume', id: active });
+        draftVersion.current = Math.max(draftVersion.current, state.active?.draftVersion ?? 0);
         try {
           const pending = JSON.parse(localStorage.getItem(pendingDraftKey) ?? 'null') as
-            { id?: string; roundId?: string; answer?: string } | null;
+            { id?: string; roundId?: string; answer?: string; draftVersion?: number } | null;
           if (pending?.id === active && pending.roundId === state.active?.id && typeof pending.answer === 'string') {
-            state = await send({ action: 'draft', id: active, roundId: pending.roundId, answer: pending.answer });
+            draftVersion.current = Math.max(draftVersion.current, pending.draftVersion ?? 0) + 1;
+            state = await send({ action: 'draft', id: active, roundId: pending.roundId, answer: pending.answer,
+              draftVersion: draftVersion.current });
+            if (state.active?.draft !== pending.answer) localStorage.removeItem(pendingDraftKey);
           }
           if (!state.active || pending?.roundId !== state.active.id) localStorage.removeItem(pendingDraftKey);
         } catch { /* Invalid local drafts never replace the server's saved answer. */ }
@@ -304,8 +308,9 @@ export function Game() {
     setAnswer(value);
     setAnswerFeedback('');
     if (!game || !round) return;
-    localStorage.setItem(pendingDraftKey, JSON.stringify({ id: game.id, roundId: round.id, answer: value }));
-    queuedDraft.current = { action: 'draft', id: game.id, roundId: round.id, answer: value };
+    const version = ++draftVersion.current;
+    localStorage.setItem(pendingDraftKey, JSON.stringify({ id: game.id, roundId: round.id, answer: value, draftVersion: version }));
+    queuedDraft.current = { action: 'draft', id: game.id, roundId: round.id, answer: value, draftVersion: version };
     if (draftTimer.current) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => void flushDraft(), seconds <= 2 ? 0 : 125);
   }
@@ -338,7 +343,11 @@ export function Game() {
     if (!requestLock.current && answering && round && game && answer.trim()) {
       prepareAudio(audioRef.current);
       cue('submit', audioRef.current);
-      void act({ action: 'submit', id: game.id, roundId: round.id, answer });
+      if (draftTimer.current) clearTimeout(draftTimer.current);
+      queuedDraft.current = null;
+      const version = ++draftVersion.current;
+      localStorage.removeItem(pendingDraftKey);
+      void act({ action: 'submit', id: game.id, roundId: round.id, answer, draftVersion: version });
     }
   }
 
@@ -594,7 +603,8 @@ export function Game() {
               <h1 className="rarity-reveal">{rarity?.name} <small>+{latest.points}</small></h1>
               {rarity?.name === 'Overthought' && <p>A clever choice that often comes to mind.</p>}
               {latest.points > 0 && <p className="earned-depth">+{metres.format(latest.points * metresPerPoint)} m</p>}
-              <p>{latest.submitted ? `You answered ${latest.submitted}.` : 'No answer submitted.'}</p>
+              <p>{latest.submitted ? `You answered ${latest.submitted}.` : latest.rejectedSubmission
+                ? `Your unrecognized answer was ${latest.rejectedSubmission}.` : 'No answer submitted.'}</p>
               {latest.canonical && <p>Accepted as <strong>{latest.canonical}</strong></p>}
               {latest.fact && <p>{latest.fact}</p>}
               <p>Other answers: {latest.examples.join(', ')}</p>
@@ -604,8 +614,8 @@ export function Game() {
                   if (game.completed) setReviewLast(false);
                   else void act({ action: 'next', id: game.id });
                 }}>{game.completed ? 'See results' : 'Next question'}</button>
-                {latest.points === 0 && latest.submitted && <button onClick={() => {
-                  void send({ action: 'report', id: game.id, roundId: latest.id, answer: latest.submitted })
+                {latest.points === 0 && (latest.submitted || latest.rejectedSubmission) && <button onClick={() => {
+                  void send({ action: 'report', id: game.id, roundId: latest.id })
                     .then(() => setNotice('Answer reported.')).catch(() => setNotice('Could not send report.'));
                 }}>Report missing answer</button>}
               </div>

@@ -3,7 +3,7 @@ import { expandedCatalog } from './catalog';
 import { starterCatalog } from './catalog/starter';
 import { currentAward } from './catalog/scoring-edition';
 import { validateCatalog } from './catalog/validate';
-import { normalize } from '../src/lib/scoring';
+import { normalize, normalizeAnswer } from '../src/lib/scoring';
 
 const db = new PrismaClient();
 
@@ -29,7 +29,7 @@ async function seed() {
       prompt, sources,
       answers: { create: answers.map(({ canonical, aliases, points }) => ({
         canonical, normalized: normalize(canonical), points: currentAward(id, canonical, points),
-        aliases: { create: aliases.map((alias) => ({ normalized: normalize(alias) })) },
+        aliases: { create: aliases.map((alias) => ({ normalized: normalize(alias), precise: normalizeAnswer(alias) })) },
       })) },
     };
     if (existing.has(id)) {

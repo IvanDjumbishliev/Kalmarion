@@ -1,7 +1,7 @@
 import { questions } from '../legacy-questions.mjs';
 import { scienceQuestions } from '../science';
 import { mathematicsQuestions } from '../mathematics';
-import { normalize } from '../../src/lib/scoring';
+import { normalizeAnswer } from '../../src/lib/scoring';
 
 import type { CatalogQuestion } from './index';
 const tiers = [15, 35, 60, 85];
@@ -93,8 +93,8 @@ export const starterCatalog: CatalogQuestion[] = starter.map((item) => {
     ...question, difficulty: 'mixed',
     answers: ordered.map(([canonical, ...alternatives], index) => ({
       canonical,
-      aliases: [...new Map(alternatives.filter((alias) => normalize(alias) !== normalize(canonical))
-        .map((alias) => [normalize(alias), alias])).values()],
+      aliases: [...new Map(alternatives.filter((alias) => normalizeAnswer(alias) !== normalizeAnswer(canonical))
+        .map((alias) => [normalizeAnswer(alias), alias])).values()],
       points: index === ordered.length - 1 ? 100 : tiers[Math.round(3 * index / Math.max(1, ordered.length - 2))],
     })),
   };

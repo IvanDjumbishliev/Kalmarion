@@ -30,7 +30,7 @@ export function publicDive(dive: LoadedDive, now = Date.now()) {
       id: active.id, number: active.position + 1, prompt: active.version.prompt,
       category: active.version.question.category, deadline: active.deadline!.getTime(),
       answerStartsAt: active.deadline!.getTime() - ROUND_DURATION,
-      draft: active.draft,
+      draft: active.draft, draftVersion: active.draftVersion,
     } : null,
     results: completed.map((round) => {
       const current = round.version.answers.find((answer) => answer.canonical === round.canonical);
@@ -38,6 +38,7 @@ export function publicDive(dive: LoadedDive, now = Date.now()) {
       return {
         id: round.id, number: round.position + 1, prompt: round.version.prompt,
         category: round.version.question.category, submitted: round.submission ?? '',
+        rejectedSubmission: round.rejectedSubmission ?? '',
         canonical: round.canonical, points: round.points as Points, scoringVersion: round.version.scoringVersion, expired: round.expired,
         fact: current?.fact ?? null, uncharted: uncharted?.canonical ?? null,
         examples: round.version.answers.filter((answer) => answer !== current && answer !== uncharted)
@@ -66,7 +67,7 @@ export async function completedAnswerPool(player: string, diveId: string, roundI
     roundId: round.id,
     answers: round.version.answers.map((answer) => ({
       canonical: answer.canonical, points: answer.points, fact: answer.fact,
-      aliases: answer.aliases.map((alias) => alias.normalized), uncharted: answer.points === 100,
+      aliases: answer.aliases.map((alias) => alias.precise ?? alias.normalized), uncharted: answer.points === 100,
     })),
   };
 }
@@ -166,7 +167,7 @@ type Action =
   | { action: 'resume' | 'next'; id: string }
   | { action: 'report'; id: string; roundId: string }
   | { action: 'skip'; id: string; roundId: string }
-  | { action: 'submit' | 'draft'; id: string; roundId: string; answer: string };
+  | { action: 'submit' | 'draft'; id: string; roundId: string; answer: string; draftVersion?: number };
 
 export async function updateDive(player: string, command: Action, receivedAt: number) {
   return db.$transaction(async (tx) => {
@@ -190,10 +191,11 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     const reload = async () => publicDive(await tx.dive.findUniqueOrThrow({ where: { id: dive.id }, include }));
     if (command.action === 'report') {
       const reported = dive.rounds.find((item) => item.id === command.roundId && item.points === 0);
-      if (!reported?.submission) throw new DiveError('Only a submitted answer can be reported.');
+      const reportAnswer = reported?.submission?.trim() || reported?.rejectedSubmission?.trim();
+      if (!reported || !reportAnswer) throw new DiveError('Only a submitted answer can be reported.');
       await tx.answerReport.upsert({
         where: { roundId: reported.id }, update: {},
-        create: { roundId: reported.id, answer: reported.submission },
+        create: { roundId: reported.id, answer: reportAnswer },
       });
       return publicDive(dive);
     }
@@ -209,15 +211,20 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     }
     const expired = receivedAt >= round.deadline!.getTime();
     if (!expired && command.action === 'draft') {
-      await tx.round.update({ where: { id: round.id }, data: { draft: command.answer } });
-      return publicDive(dive);
+      const draftVersion = command.draftVersion ?? round.draftVersion + 1;
+      if (draftVersion <= round.draftVersion) return publicDive(dive);
+      await tx.round.update({ where: { id: round.id }, data: { draft: command.answer, draftVersion } });
+      return reload();
     }
     if (!expired && command.action !== 'submit' && command.action !== 'skip') return publicDive(dive);
     const submission = expired ? round.draft.trim() : command.action === 'submit' ? command.answer.trim() : '';
     const matched = !expired && command.action === 'skip' ? null : matchAnswer(submission, round.version.answers);
     if (!expired && command.action === 'submit' && matched?.type !== 'exact' && matched?.type !== 'alias') {
       // Discard any previously saved rejected draft so timeout cannot award it later.
-      await tx.round.update({ where: { id: round.id }, data: { draft: '' } });
+      const draftVersion = command.draftVersion ?? round.draftVersion + 1;
+      await tx.round.update({ where: { id: round.id }, data: {
+        draft: '', draftVersion: Math.max(round.draftVersion, draftVersion), rejectedSubmission: submission,
+      } });
       return { ...await reload(), answerFeedback: matched?.type ?? 'rejected' };
     }
     const accepted = matched?.type === 'exact' || matched?.type === 'alias' ? matched.answer : null;
