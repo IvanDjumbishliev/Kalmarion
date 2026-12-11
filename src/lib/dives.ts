@@ -99,9 +99,15 @@ export async function dailyQuestions(day: string) {
 async function latestQuestions(filter?: Prisma.QuestionWhereInput) {
   const questions = await db.question.findMany({
     where: { published: true, ...filter },
-    include: { versions: { orderBy: { revision: 'desc' }, take: 1, select: { id: true, questionId: true } } },
+    include: { versions: {
+      orderBy: { revision: 'desc' }, take: 1,
+      select: { id: true, questionId: true, prompt: true, _count: { select: { answers: true } } },
+    } },
   });
-  return questions.flatMap(({ category, subcategory, versions }) => versions.map((version) => ({ ...version, category, subcategory })));
+  return questions.flatMap(({ category, subcategory, difficulty, versions }) => versions.map((version) => ({
+    id: version.id, questionId: version.questionId, category, subcategory, difficulty,
+    prompt: version.prompt, answerPoolSize: version._count.answers,
+  })));
 }
 
 export async function startDive(player: string, mode: Mode, pack?: string, date?: string) {
