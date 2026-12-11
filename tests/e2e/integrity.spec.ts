@@ -11,6 +11,7 @@ test('daily restart resumes the original deadline and one concurrent answer scor
   const a = first.active!;
   const round = await db.round.findUniqueOrThrow({ where: { id: a.id }, include: { version: { include: { answers: true } } } });
   const exact = round.version.answers.find(({ points }) => points === 100)!.canonical;
+  await db.round.update({ where: { id: a.id }, data: { deadline: new Date(Date.now() + 20_000) } });
   const submit = () => request.post('/api/dive', { data: { action: 'submit', id: first.id, roundId: a.id, answer: exact } });
   for (const result of await Promise.all([submit(), submit(), submit()])) {
     expect(result.ok()).toBe(true);
@@ -54,6 +55,24 @@ test('a rejected draft cannot score when the round later times out', async ({ re
   await db.round.update({ where: { id: roundId }, data: { deadline: new Date(0) } });
   const expired: DiveView = await (await request.post('/api/dive', { data: { action: 'resume', id: initial.id } })).json();
   expect(expired.results[0]).toMatchObject({ expired: true, submitted: '', points: 0 });
+});
+
+test('the reading phase is server-timed and early submissions do not change the round', async ({ request }) => {
+  const initial: DiveView = await (await request.post('/api/dive', { data: { action: 'start', mode: 'endless' } })).json();
+  const roundId = initial.active!.id;
+  expect(initial.active!.deadline - initial.active!.answerStartsAt).toBe(25_000);
+  expect(initial.active!.answerStartsAt - initial.now).toBeGreaterThan(2_000);
+  expect(initial.active!.answerStartsAt - initial.now).toBeLessThanOrEqual(3_000);
+  await db.round.update({ where: { id: roundId }, data: { deadline: new Date(Date.now() + 30_000) } });
+  const before: DiveView = await (await request.post('/api/dive', { data: { action: 'resume', id: initial.id } })).json();
+  expect(before.active!.answerStartsAt).toBeGreaterThan(before.now);
+  const blocked: DiveView = await (await request.post('/api/dive', { data: {
+    action: 'submit', id: initial.id, roundId, answer: 'qzxv987',
+  } })).json();
+  expect(blocked).toMatchObject({ id: initial.id, score: before.score });
+  expect(blocked.active).toMatchObject({ id: roundId, deadline: before.active!.deadline,
+    answerStartsAt: before.active!.answerStartsAt, draft: '' });
+  expect(blocked.results).toHaveLength(0);
 });
 
 test('the game lets a player retry an unrecognized answer in the same round', async ({ page }) => {
@@ -122,10 +141,14 @@ test('all seven scoring outcomes accumulate authoritatively in a single dive', a
   for (const points of [0, 10, 15, 30, 60, 85, 100]) {
     const target = points ? available.find((item) => item.points === points) : available[0];
     expect(target, 'catalog tier ' + points).toBeDefined();
-    const round = await db.round.update({ where: { id: dive.active!.id }, data: { versionId: target!.versionId } });
+    const round = await db.round.update({ where: { id: dive.active!.id }, data: {
+      versionId: target!.versionId, deadline: new Date(Date.now() + 20_000),
+    } });
     const answer = points ? target!.canonical : '!!!';
     const submitted = await request.post('/api/dive', {
-      data: { action: 'submit', id: dive.id, roundId: round.id, answer, score: 700, points: 100 },
+      data: points
+        ? { action: 'submit', id: dive.id, roundId: round.id, answer, score: 700, points: 100 }
+        : { action: 'skip', id: dive.id, roundId: round.id },
     });
     dive = await submitted.json();
     total += points;

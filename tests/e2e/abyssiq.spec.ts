@@ -183,6 +183,7 @@ test('only the first daily completion counts for standings and streaks', async (
     const start = await request.post('/api/dive', { data: { action: 'start', mode: 'daily' } });
     let dive: DiveView = await start.json();
     for (let index = 0; index < 7; index++) {
+      await db.round.update({ where: { id: dive.active!.id }, data: { deadline: new Date(Date.now() + 20_000) } });
       const round = await db.round.findUniqueOrThrow({ where: { id: dive.active!.id },
         include: { version: { include: { answers: true } } } });
       const best = round.version.answers.find(({ points }) => points === 100)!.canonical;

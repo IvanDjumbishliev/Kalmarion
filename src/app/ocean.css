@@ -159,13 +159,17 @@ dialog::backdrop { background: #040d15b9; }
 .round-meta strong { color: var(--gold); font-size: 1.5rem; letter-spacing: .02em; }
 .round-meta [data-time="warning"] { color: #ffcb71; }
 .round-meta [data-time="urgent"] { color: #ff988c; }
-.dive-readout progress { display: block; width: 100%; height: .2rem; margin: .27rem 0 .78rem; appearance: none; border: 0; background: #2b474d; }
-.dive-readout progress::-webkit-progress-bar { background: #2b474d; }
-.dive-readout progress::-webkit-progress-value { background: var(--cyan); }
-.dive-readout progress::-moz-progress-bar { background: var(--cyan); }
+.round-clock { overflow: hidden; width: 100%; height: .24rem; margin: .27rem 0 .78rem; background: #2b474d; }
+.round-clock span { display: block; width: 100%; height: 100%; background: var(--cyan); transform-origin: left center; transition: transform 110ms linear; }
+.round-clock.is-urgent span { background: #ff827a; box-shadow: 0 0 .7rem #ff827a; }
+.dive-play[data-phase="reading"] .round-clock span { background: #9dc8cc; }
+.dive-play[data-phase="reading"] .dive-readout { border-inline-start: 2px solid #78a8a9; }
+.dive-play[data-phase="submitting"] .round-clock span { background: var(--gold); }
+.reading-cue { color: var(--muted); font: .78rem var(--type-console); letter-spacing: .035em; }
 .dive-readout form label { font-size: .8rem; }
 .dive-readout form .buttons .primary { min-width: 6rem; }
 .answer-feedback { color: #ffc0bb; font-size: .82rem; margin: -.35rem 0 .45rem !important; }
+.submit-cue { color: var(--gold); font: .78rem var(--type-console); }
 input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease-in-out; }
 @keyframes answer-nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
 @media (prefers-reduced-motion: reduce) { input.answer-rejected { animation: none; } }
@@ -173,6 +177,7 @@ input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease
   pointer-events: none; position: fixed; left: 72%; top: var(--world-anchor); width: clamp(4.5rem, 16vw, 10.5rem);
   transform: translate(-50%, -50%); display: grid; justify-items: center; z-index: 1;
 }
+.dive-companion[data-descent="true"] { transform: translate(-50%, calc(-50% + var(--descent-y, 0px))); }
 .dive-companion > svg, .dive-companion > .pixel-creature { animation: buoy 3.9s ease-in-out infinite; filter: drop-shadow(0 0 13px var(--rarity)); }
 .dive-companion[data-descent="true"] > *:first-child { animation: pitch-down .48s ease-out both; }
 @keyframes pitch-down { to { transform: translateY(11%) rotate(18deg); } }

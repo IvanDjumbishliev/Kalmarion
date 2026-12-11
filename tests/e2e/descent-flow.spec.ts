@@ -2,6 +2,28 @@ import { expect, test } from '@playwright/test';
 import type { DiveView } from '../../src/lib/dives';
 import { db } from '../../src/lib/db';
 
+test('three-second server reading phase precedes the answer timer and survives refresh', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Endless Ocean' }).click();
+  await expect(page.getByTestId('round-counter')).toHaveText('01 / 07');
+  const id = await page.evaluate(() => localStorage.getItem('abyssiq-active'));
+  expect(id).toBeTruthy();
+  const current: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  const roundId = current.active!.id;
+  await db.round.update({ where: { id: roundId }, data: { deadline: new Date(Date.now() + 28_000) } });
+  await page.reload();
+  const reading: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  expect(reading.active!.deadline - reading.active!.answerStartsAt).toBe(25_000);
+  await expect(page.getByRole('status').filter({ hasText: 'Your 25-second answer window starts next' })).toBeVisible();
+  await expect(page.getByLabel('Your answer')).toBeHidden();
+  await page.reload();
+  const resumed: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  expect(resumed.active).toMatchObject({ id: roundId, deadline: reading.active!.deadline,
+    answerStartsAt: reading.active!.answerStartsAt });
+  await expect(page.getByLabel('Your answer')).toBeVisible({ timeout: 5_000 });
+  await expect(page.getByRole('button', { name: 'Submit' })).toBeVisible();
+});
+
 test('ocean camera advances smoothly through an answer descent', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Endless Ocean' }).click();

@@ -5,6 +5,9 @@ import { expeditions } from './expeditions';
 import { selectQuestions } from './question-selection';
 import { matchAnswer, ROUND_COUNT, ROUND_DURATION, utcDay, type Points } from './scoring';
 
+const ROUND_READING_DURATION = 3_000;
+const ROUND_TOTAL_DURATION = ROUND_READING_DURATION + ROUND_DURATION;
+
 export class DiveError extends Error {
   constructor(message: string, readonly status = 400) { super(message); }
 }
@@ -26,6 +29,7 @@ export function publicDive(dive: LoadedDive, now = Date.now()) {
     active: active ? {
       id: active.id, number: active.position + 1, prompt: active.version.prompt,
       category: active.version.question.category, deadline: active.deadline!.getTime(),
+      answerStartsAt: active.deadline!.getTime() - ROUND_DURATION,
       draft: active.draft,
     } : null,
     results: completed.map((round) => {
@@ -112,7 +116,6 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
       ROUND_COUNT, () => randomInt(2 ** 31)).map(({ id }) => id);
     if (versions.length !== ROUND_COUNT) throw new DiveError('This expedition needs more published questions.', 409);
   }
-  const now = Date.now();
   const dive = await db.$transaction(async (tx) => {
     if (mode === 'daily') {
       await tx.$queryRaw`SELECT id FROM "Player" WHERE id = ${player} FOR UPDATE`;
@@ -126,15 +129,15 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
       data: {
         playerId: player, mode, day, pack: mode === 'expedition' ? pack : undefined,
         rounds: { create: versions.map((versionId, position) => ({
-          versionId, position, deadline: position === 0 ? new Date(now + ROUND_DURATION) : undefined,
+          versionId, position, deadline: position === 0 ? new Date(Date.now() + ROUND_TOTAL_DURATION) : undefined,
         })) },
       },
       include,
     });
   });
-  const state = publicDive(dive, now);
-  if (state.active && state.active.deadline <= now) {
-    return updateDive(player, { action: 'resume', id: dive.id }, now);
+  const state = publicDive(dive);
+  if (state.active && state.active.deadline <= state.now) {
+    return updateDive(player, { action: 'resume', id: dive.id }, state.now);
   }
   return state;
 }
@@ -176,10 +179,14 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     }
     if (command.action === 'next' && !round && !dive.completedAt) {
       const next = dive.rounds.find((item) => !item.deadline);
-      if (next) await tx.round.update({ where: { id: next.id }, data: { deadline: new Date(Date.now() + ROUND_DURATION) } });
+      if (next) await tx.round.update({ where: { id: next.id }, data: { deadline: new Date(Date.now() + ROUND_TOTAL_DURATION) } });
       return reload();
     }
     if (!round || ('roundId' in command && command.roundId !== round.id)) return publicDive(dive);
+    const answerStartsAt = round.deadline!.getTime() - ROUND_DURATION;
+    if (receivedAt < answerStartsAt && (command.action === 'draft' || command.action === 'submit' || command.action === 'skip')) {
+      return publicDive(dive);
+    }
     const expired = receivedAt >= round.deadline!.getTime();
     if (!expired && command.action === 'draft') {
       await tx.round.update({ where: { id: round.id }, data: { draft: command.answer } });

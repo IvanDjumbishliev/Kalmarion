@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { OceanWorld } from './ocean-world';
 import { PipSprite, TitleMark } from './dive-art';
 import { DiveInstructions, DiveNavigation } from './dive-navigation';
-import { metres, metresPerPoint, oceanZone, type Descent } from '../lib/depth';
+import { depthAt, metres, metresPerPoint, oceanZone, type Descent } from '../lib/depth';
 import { StreakCalendar } from './streak-calendar';
 import { PixelCreature } from './pixel-creature';
 import { ExpeditionList } from './expedition-list';
@@ -51,6 +51,11 @@ export function Game() {
   const [game, setGame] = useState<DiveView | null>(null);
   const [sequence, setSequence] = useState<DiveSequence | null>(null);
   const [descending, setDescending] = useState(false);
+  const [answering, setAnswering] = useState(false);
+  const [readingSeconds, setReadingSeconds] = useState(0);
+  const [readingMs, setReadingMs] = useState(0);
+  const [remainingMs, setRemainingMs] = useState(25_000);
+  const [travelDepth, setTravelDepth] = useState(0);
   const [personalBest, setPersonalBest] = useState(false);
   const bestBefore = useRef<number | null>(null);
   const pageRef = useRef('menu');
@@ -121,7 +126,14 @@ export function Game() {
 
   function show(state: DiveView, foreground = true, preserveAnswer = false) {
     clockOffset.current = state.now - Date.now();
-    setSeconds(state.active ? Math.max(0, Math.ceil((state.active.deadline - state.now) / 1000)) : 0);
+    const active = state.active;
+    const isAnswering = !!active && state.now >= active.answerStartsAt;
+    const answerRemaining = active ? Math.max(0, active.deadline - Math.max(state.now, active.answerStartsAt)) : 0;
+    setAnswering(isAnswering);
+    setReadingSeconds(active && !isAnswering ? Math.max(0, Math.ceil((active.answerStartsAt - state.now) / 1000)) : 0);
+    setReadingMs(active && !isAnswering ? Math.max(0, active.answerStartsAt - state.now) : 0);
+    setRemainingMs(answerRemaining);
+    setSeconds(Math.ceil(answerRemaining / 1000));
     setGame(state);
     if (!preserveAnswer) setAnswer(state.active?.draft ?? '');
     if (foreground) setPage('game');
@@ -159,6 +171,7 @@ export function Game() {
         const duration = quiet ? 0 : result.points ? 630 + result.points * 9 : 360;
         setSequence({ from: game.score * metresPerPoint, to: state.score * metresPerPoint,
           start: performance.now(), duration, round: result });
+        setTravelDepth(game.score * metresPerPoint);
         setDescending(duration > 0);
         if (!duration) cue(result.scoringVersion === 1 && result.points === 15 ? 'surface' : rarityCue[result.points], audioRef.current);
         if (state.completed) setPersonalBest(bestBefore.current !== null && state.score > bestBefore.current);
@@ -179,12 +192,23 @@ export function Game() {
 
   useEffect(() => {
     if (!sequence || !descending) return;
-    const finish = window.setTimeout(() => {
-      setDescending(false);
-      const { points, scoringVersion } = sequence.round;
-      cue(scoringVersion === 1 && points === 15 ? 'surface' : rarityCue[points], audioRef.current);
-    }, Math.max(0, sequence.start + sequence.duration - performance.now()));
-    return () => clearTimeout(finish);
+    let frame = 0;
+    let lastPaint = 0;
+    const animateDepth = (now: number) => {
+      if (now - lastPaint >= 50 || now >= sequence.start + sequence.duration) {
+        setTravelDepth(depthAt(sequence, now));
+        lastPaint = now;
+      }
+      if (now < sequence.start + sequence.duration) frame = requestAnimationFrame(animateDepth);
+      else {
+        setTravelDepth(sequence.to);
+        setDescending(false);
+        const { points, scoringVersion } = sequence.round;
+        cue(scoringVersion === 1 && points === 15 ? 'surface' : rarityCue[points], audioRef.current);
+      }
+    };
+    frame = requestAnimationFrame(animateDepth);
+    return () => cancelAnimationFrame(frame);
   }, [sequence, descending]);
 
   useEffect(() => {
@@ -237,16 +261,25 @@ export function Game() {
 
   const round = game?.active;
   useEffect(() => {
+    if (answering && window.matchMedia('(pointer: fine)').matches) field.current?.focus();
+  }, [answering, round?.id]);
+
+  useEffect(() => {
     if (!round || !game) return;
-    if (window.matchMedia('(pointer: fine)').matches) field.current?.focus();
     const id = game.id;
-    let last = 25;
+    let warned = false;
     function tick() {
       if (!round) return;
-      const remaining = Math.max(0, Math.ceil((round.deadline - Date.now() - clockOffset.current) / 1000));
-      setSeconds(remaining);
-      if (remaining === 5 && last > 5) cue('warning', audioRef.current);
-      last = remaining;
+      const serverNow = Date.now() + clockOffset.current;
+      const readRemaining = round.answerStartsAt - serverNow;
+      const reading = readRemaining > 0;
+      setAnswering(!reading);
+      setReadingSeconds(reading ? Math.ceil(readRemaining / 1000) : 0);
+      setReadingMs(reading ? readRemaining : 0);
+      const remaining = reading ? 25_000 : Math.max(0, round.deadline - serverNow);
+      setRemainingMs(remaining);
+      setSeconds(Math.ceil(remaining / 1000));
+      if (!reading && remaining <= 3_000 && !warned) { warned = true; cue('warning', audioRef.current); }
       if (!remaining && expiredRound.current !== round.id && !requestLock.current) {
         expiredRound.current = round.id;
         void act({ action: 'resume', id });
@@ -256,9 +289,10 @@ export function Game() {
     return () => clearInterval(timer);
   // A new server round has its own absolute deadline.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [game?.id, round?.id, round?.deadline]);
+  }, [game?.id, round?.id, round?.deadline, round?.answerStartsAt]);
 
   function draft(value: string) {
+    if (!answering) return;
     setAnswer(value);
     setAnswerFeedback('');
     if (!game || !round) return;
@@ -287,7 +321,7 @@ export function Game() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (round && game && answer.trim()) {
+    if (!requestLock.current && answering && round && game && answer.trim()) {
       prepareAudio(audioRef.current);
       cue('submit', audioRef.current);
       void act({ action: 'submit', id: game.id, roundId: round.id, answer });
@@ -332,15 +366,20 @@ export function Game() {
 
   const diver = unlockedCharacter(creature, profile?.longest ?? 0).name;
   const depth = page === 'game' ? score * metresPerPoint : page === 'pressure' ? 350 : 0;
+  const visibleDepth = descending ? travelDepth : depth;
+  const travelProgress = sequence && descending && sequence.to !== sequence.from
+    ? Math.max(0, Math.min(1, (travelDepth - sequence.from) / (sequence.to - sequence.from))) : 0;
   const narration = sequence?.round;
   const rarity = latest && rarityFor(latest.points, latest.scoringVersion);
   const travelLabel = narration?.submitted || (narration?.expired ? 'Time expired' : 'No answer');
   const skin = descending ? '#9cd9cb' : rarity?.color ?? '#8ee2c1';
+  const phase = descending ? 'descending' : busy ? 'submitting'
+    : round ? answering ? 'answering' : 'reading' : game?.completed ? 'report' : 'reveal';
 
   return <div className="game-shell" data-screen={page} data-quiet={reduced}>
     <OceanWorld depth={depth} descent={page === 'game' && descending ? sequence : null}
       reduced={reduced} instruments={page === 'game'} />
-    <DiveNavigation go={setPage} home={menu} resume={!!game && !game.completed} inDive={page === 'game'}
+    <DiveNavigation go={setPage} home={menu} resume={!!game && !game.completed} inDive={page === 'game'} locked={busy || descending}
       muted={audio.muted} sound={() => {
         prepareAudio(audioRef.current);
         updateAudio({ ...audio, muted: !audio.muted });
@@ -372,10 +411,10 @@ export function Game() {
       {page === 'game' && game && <>
         <div className="dive-hud" aria-label="Mode and total score">
           <span>{currentTitle}</span>
-          <strong>{descending && sequence ? sequence.from / metresPerPoint : score} <small>/ 700</small></strong>
+          <strong>{Math.round(visibleDepth / metresPerPoint)} <small>/ 700</small></strong>
         </div>
-        <div className={`dive-play${game.completed && !reviewLast && !round ? ' report-play' : ''}`} style={{ '--rarity': skin } as React.CSSProperties} data-tier={descending ? undefined : latest?.points}>
-          <div className="dive-companion" data-descent={descending}>
+        <div className={`dive-play${game.completed && !reviewLast && !round ? ' report-play' : ''}`} style={{ '--rarity': skin } as React.CSSProperties} data-tier={descending ? undefined : latest?.points} data-phase={phase}>
+          <div className="dive-companion" data-descent={descending} style={{ '--descent-y': `${travelProgress * 12}px` } as React.CSSProperties}>
             {diver === 'Pip' ? <PipSprite pose={descending ? 'descent' : latest?.points === 100 ? 'celebrate' : 'idle'} />
               : <PixelCreature name={diver} />}
             {descending && <span className="answer-in-water" data-testid="descending-answer">{travelLabel}</span>}
@@ -385,18 +424,29 @@ export function Game() {
                   '--delay': `${i % 3 * 40}ms` } as React.CSSProperties} />)}
             </span>}
           </div>
-          <section className={`dive-readout${game.completed && !reviewLast && !round ? ' report-readout' : ''}`} aria-busy={busy || descending}>
+          <section className={`dive-readout${game.completed && !reviewLast && !round ? ' report-readout' : ''}`} aria-busy={busy || descending} aria-live="polite">
             {descending && <div className="descent-status" role="status"><span>Descent in progress</span></div>}
             {!descending && (round ? <>
-              <div className="round-meta"><span data-testid="round-counter" aria-label={`Question ${round.number} of 7`}>{String(round.number).padStart(2, '0')} / 07</span><strong data-time={seconds <= 5 ? 'urgent' : seconds <= 10 ? 'warning' : 'normal'}>{seconds}s</strong></div>
-              <progress max="25" value={seconds} aria-label="Seconds remaining" />
+              <div className="round-meta"><span data-testid="round-counter" aria-label={`Question ${round.number} of 7`}>{String(round.number).padStart(2, '0')} / 07</span>
+                <strong data-time={answering && remainingMs <= 3_000 ? 'urgent' : answering && remainingMs <= 7_000 ? 'warning' : 'normal'}>
+                  {answering ? `${seconds}s` : `READ ${readingSeconds}`}
+                </strong></div>
+              <div className={`round-clock${answering && remainingMs <= 3_000 ? ' is-urgent' : ''}`} role="progressbar"
+                aria-label={answering ? 'Answer time remaining' : 'Question reading time'} aria-valuemin={0}
+                aria-valuemax={answering ? 25_000 : 3_000} aria-valuenow={answering ? remainingMs : readingMs}>
+                <span style={{ transform: `scaleX(${answering ? remainingMs / 25_000 : readingMs / 3_000})` }} />
+              </div>
               <p className="eyebrow">{round.category}</p>
               <h1>{round.prompt}</h1>
-              <form onSubmit={submit}>
+              {!answering ? <p className="reading-cue" role="status">Read the question. Your 25-second answer window starts next.</p> : <form onSubmit={submit}>
                 <label htmlFor="answer">Your answer</label>
                 <input ref={field} id="answer" enterKeyHint="send" autoCapitalize="none" spellCheck={false} value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0} className={answerFeedback ? 'answer-rejected' : undefined}
+                  aria-describedby={answerFeedback ? 'answer-feedback' : undefined}
+                  onFocus={() => { if (window.matchMedia('(pointer: coarse)').matches) window.setTimeout(() => field.current?.scrollIntoView({
+                    block: 'center', behavior: reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+                  }), 160); }}
                   onChange={(event) => draft(event.target.value)} />
-                {answerFeedback && <p className="answer-feedback" role="status">{answerFeedback === 'spelling_hint'
+                {answerFeedback && <p id="answer-feedback" className="answer-feedback" role="status">{answerFeedback === 'spelling_hint'
                   ? 'Check your spelling and try again.' : answerFeedback === 'ambiguous'
                     ? 'That answer is ambiguous. Try a more specific answer.' : 'Answer not recognized. Try another answer.'}</p>}
                 <div className="buttons">
@@ -405,7 +455,8 @@ export function Game() {
                     ? { action: 'skip', id: game.id, roundId: round.id }
                     : { action: 'resume', id: game.id })}>{seconds ? 'Skip' : 'Check result'}</button>
                 </div>
-              </form>
+              </form>}
+              {busy && <p className="submit-cue" role="status">Checking your answer…</p>}
             </> : game.completed && !reviewLast ? <>
               <div className="dive-report">
                 <header className="report-heading">
@@ -425,7 +476,7 @@ export function Game() {
                   </div>
                 </section>
                 <div className="buttons report-actions">
-                <button className="primary" disabled={busy} onClick={() => play(game.mode as Mode, game.pack ?? undefined, game.day ?? undefined)}>Dive Again</button>
+                <button className="primary" disabled={busy || descending} onClick={() => play(game.mode as Mode, game.pack ?? undefined, game.day ?? undefined)}>Dive Again</button>
                 <button onClick={() => void share(true)}>Share results</button>
                 <button onClick={() => void share(false)}>Copy results</button>
                 <button type="button" onClick={menu}>Return to Menu</button>
@@ -453,7 +504,7 @@ export function Game() {
               <p>Other answers: {latest.examples.join(', ')}</p>
               <p>Uncharted: <strong>{latest.uncharted}</strong></p>
               <div className="buttons">
-                <button className="primary" disabled={busy} onClick={() => {
+                <button className="primary" disabled={busy || descending} onClick={() => {
                   if (game.completed) setReviewLast(false);
                   else void act({ action: 'next', id: game.id });
                 }}>{game.completed ? 'See results' : 'Next question'}</button>
