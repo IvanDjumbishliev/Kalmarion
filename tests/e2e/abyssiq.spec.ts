@@ -83,6 +83,24 @@ test('two independent players share a Pressure Party match and reconnect', async
     await host.getByRole('button', { name: 'Start match' }).click();
     await expect(host.getByText(/Holding pressure/)).toHaveCount(1);
     await expect(joiner.getByText(/Holding pressure/)).toHaveCount(1);
+    const firstTurn = await Promise.any([
+      host.getByLabel('Your answer').waitFor({ state: 'visible' }).then(() => host),
+      joiner.getByLabel('Your answer').waitFor({ state: 'visible' }).then(() => joiner),
+    ]);
+    const otherTurn = firstTurn === host ? joiner : host;
+    await firstTurn.getByLabel('Your answer').fill('stale unsent answer');
+    const party = await db.pressureRoom.findUniqueOrThrow({ where: { code } });
+    const partyState = party.state as { turn: string; version: string };
+    const validAnswers = await db.answer.findMany({ where: { versionId: partyState.version, points: { gt: 0 } }, take: 2 });
+    const advance = (answer: string) => firstTurn.context().request.post('/api/pressure', { data: {
+      action: 'answer', code, turn: partyState.turn, answer,
+    } });
+    expect((await advance(validAnswers[0].canonical)).ok()).toBe(true);
+    await expect(otherTurn.getByLabel('Your answer')).toBeVisible();
+    await otherTurn.getByLabel('Your answer').fill(validAnswers[1].canonical);
+    await otherTurn.getByRole('button', { name: 'Pass the pressure' }).click();
+    await expect(firstTurn.getByLabel('Your answer')).toBeVisible();
+    await expect(firstTurn.getByLabel('Your answer')).toHaveValue('');
     await joiner.reload();
     await joiner.getByRole('button', { name: 'Open navigation' }).click();
     await joiner.getByRole('button', { name: 'Pressure Party' }).click();

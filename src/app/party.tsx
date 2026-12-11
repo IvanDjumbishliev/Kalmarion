@@ -16,6 +16,7 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [pending, setPending] = useState(false);
+  const [connected, setConnected] = useState(false);
   const sending = useRef(false);
   const previousRoom = useRef<RoomView | undefined>(undefined);
 
@@ -28,11 +29,14 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
     if (!watch) return;
     const stream = new EventSource('/api/pressure/stream?code=' + watch);
     stream.onmessage = (event) => {
+      setConnected(true);
       setRoom(JSON.parse(event.data) as RoomView);
     };
+    stream.onerror = () => setConnected(false);
     stream.addEventListener('unavailable', () => {
       sessionStorage.removeItem(roomKey);
       stream.close();
+      setConnected(false);
       setWatch('');
       setRoom(undefined);
       setError('That room is no longer available.');
@@ -43,6 +47,7 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
   useEffect(() => {
     const previous = previousRoom.current;
     if (room && previous?.code === room.code) {
+      if (room.turn !== previous.turn || room.phase !== previous.phase) setAnswer('');
       if (room.phase === 'finished' && previous.phase !== 'finished') cue('partyEnd', audio);
       else if (room.players.some(({ id, lives }) => (previous.players.find((player) => player.id === id)?.lives ?? lives) > lives)) {
         cue('pressureLoss', audio);
@@ -64,6 +69,7 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
       });
       const data = await result.json();
       if (!result.ok) throw new Error(data.error);
+      setConnected(true);
       if (action === 'leave') {
         sessionStorage.removeItem(roomKey);
         setWatch('');
@@ -84,7 +90,7 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
       <button className="plain" onClick={back}>← Menu</button>
       <h1>Pressure Party</h1>
       {error && <p className="error" role="alert">{error}</p>}
-      {!room && watch && <p role="status">Reconnecting to your room…</p>}
+      {watch && (!room || !connected) && <p role="status">Reconnecting to your room…</p>}
       {!room && !watch && <form onSubmit={(event) => { event.preventDefault(); void send('join'); }}>
         <p>Pass the pressure with a correct answer. The countdown is hidden.</p>
         <label htmlFor="party-name">Display name</label>
@@ -124,8 +130,8 @@ export function Party({ back, invitedCode = '', audio = defaultAudio }: { back: 
           <meter id="party-reward" min={0} max={180} value={room.players.find(({ you }) => you)?.meter ?? 0} />
           {room.yourTurn && <form onSubmit={(event: FormEvent) => { event.preventDefault(); void send('answer'); }}>
             <label htmlFor="party-answer">Your answer</label>
-            <input id="party-answer" value={answer} maxLength={160} onChange={(event) => setAnswer(event.target.value)} required />
-            <button className="primary" disabled={!answer.trim() || pending}>Pass the pressure</button>
+            <input id="party-answer" value={answer} maxLength={160} onChange={(event) => setAnswer(event.target.value)} disabled={!connected} required />
+            <button className="primary" disabled={!connected || !answer.trim() || pending}>Pass the pressure</button>
           </form>}
         </>}
         {room.phase === 'finished' && <>
