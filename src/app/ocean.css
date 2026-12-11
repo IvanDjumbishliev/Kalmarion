@@ -127,9 +127,9 @@ dialog::backdrop { background: #040d15b9; }
 .dive-hud small { color: var(--muted); }
 .dive-play { position: relative; min-height: 100svh; padding: clamp(5rem, 14svh, 8rem) 0 2rem; }
 .dive-readout {
-  position: relative; width: min(48%, 37rem); margin-inline-start: clamp(3.6rem, 14vw, 15rem);
+  position: relative; z-index: 2; width: min(46%, 34rem); margin-inline-start: clamp(3.6rem, 14vw, 15rem);
   margin-top: max(0px, calc(48svh - 17rem)); padding: clamp(.9rem, 2.2vw, 1.45rem);
-  background: #071b24eb; box-shadow: -.45rem .45rem 0 #09151a60;
+  background: #071b24; box-shadow: -.45rem .45rem 0 #09151a60, inset 0 1px #24434a;
 }
 .dive-readout h1 { font-size: clamp(1.42rem, 3vw, 2.45rem); text-wrap: pretty; }
 .dive-readout p { margin-block: .5rem; }
@@ -210,8 +210,11 @@ dialog::backdrop { background: #040d15b9; }
   .title-lockup { width: min(86vw, 32rem); }
   .title-mascot { width: clamp(8.5rem, 35vw, 13rem); }
   .title-actions { width: min(84vw, 23rem); }
-  .dive-play { display: grid; align-content: end; padding: max(36svh, 6rem) .75rem 1.1rem; }
-  .dive-readout { margin: 0; width: 100%; padding: .95rem; }
+  .dive-play { display: grid; align-content: end; padding: max(36svh, 6rem) .75rem 0; }
+  .dive-readout {
+    margin-inline: -.75rem; width: calc(100% + 1.5rem); padding: .95rem;
+    padding-bottom: calc(.95rem + max(1.5rem, env(safe-area-inset-bottom)));
+  }
   .dive-readout h1 { font-size: clamp(1.33rem, 5vw, 1.9rem); }
   .dive-companion { left: 47%; width: clamp(4.7rem, 23vw, 7rem); }
   .depth-discovery { right: .6rem; max-width: 14ch; font-size: .57rem; }
