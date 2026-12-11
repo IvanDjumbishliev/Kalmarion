@@ -252,9 +252,10 @@ export function OceanWorld({ depth, descent, reduced, instruments }: {
     observer.observe(world);
     resize();
     const render = (now: number) => {
-      if (now - last >= 30) {
-        const { depth: target, descent: active, reduced: local } = state.current;
-        const quiet = local || media.matches;
+      const { depth: target, descent: active, reduced: local } = state.current;
+      const quiet = local || media.matches;
+      const frameInterval = active && !quiet ? 1000 / 60 : 30;
+      if (now - last >= frameInterval) {
         const current = quiet || !active ? target : depthAt(active, now);
         const integer = Math.round(current);
         if (!quiet || integer !== drawn || (reading.current && reading.current.textContent !== metres.format(integer) + ' m')) {
