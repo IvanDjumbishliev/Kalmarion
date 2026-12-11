@@ -145,6 +145,8 @@ type Action =
 
 export async function updateDive(player: string, command: Action, receivedAt: number) {
   return db.$transaction(async (tx) => {
+    // Match the player-before-dive lock order used by account deletion and Daily Descent.
+    await tx.$queryRaw`SELECT id FROM "Player" WHERE id = ${player} FOR UPDATE`;
     const [owned] = await tx.$queryRaw<{ id: string }[]>`
       SELECT id FROM "Dive" WHERE id = ${command.id} AND "playerId" = ${player} FOR UPDATE
     `;
@@ -191,7 +193,6 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     const last = round.position === ROUND_COUNT - 1;
     let competitive = false;
     if (last && dive.mode === 'daily' && dive.day === utcDay(new Date(receivedAt))) {
-      await tx.$queryRaw`SELECT id FROM "Player" WHERE id = ${player} FOR UPDATE`;
       competitive = !(await tx.dive.findFirst({ where: { playerId: player, day: dive.day, competitive: true } }));
     }
     await tx.dive.update({ where: { id: dive.id }, data: {
