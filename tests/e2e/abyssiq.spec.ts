@@ -12,9 +12,20 @@ test('complete seven rounds and immediately replay on a responsive screen', asyn
     await page.getByRole('button', { name: round === 7 ? 'See results' : 'Next question' }).click();
   }
   await expect(page.getByRole('heading', { name: '0 m' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: '0 m' })).toBeVisible();
   await page.getByRole('button', { name: 'Dive Again' }).click();
   await expect(page.getByText('01 / 07')).toBeVisible();
   expect(await page.locator('main').evaluate((element) => element.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('restores a draft typed immediately before refresh', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Endless Ocean' }).click();
+  const input = page.getByRole('textbox', { name: 'Your answer' });
+  await input.fill('a newly typed answer');
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Your answer' })).toHaveValue('a newly typed answer');
 });
 
 test('server freezes daily prompts and accepts a stored draft once after expiration', async ({ browser, baseURL }) => {

@@ -45,6 +45,7 @@ interface Profile {
 
 const modes = { daily: 'Daily Descent', endless: 'Endless Ocean', archive: 'Dive Log', expedition: 'Expedition' };
 const activeKey = 'abyssiq-active';
+const pendingDraftKey = 'abyssiq-pending-draft';
 
 export function Game() {
   const [game, setGame] = useState<DiveView | null>(null);
@@ -124,7 +125,8 @@ export function Game() {
     setAnswer(state.active?.draft ?? '');
     if (foreground) setPage('game');
     if (state.completed) {
-      localStorage.removeItem(activeKey);
+      // Keep the finished dive available so a refresh restores its report.
+      localStorage.setItem(activeKey, state.id);
       void refreshProfile().catch(() => undefined);
     } else {
       localStorage.setItem(activeKey, state.id);
@@ -193,7 +195,19 @@ export function Game() {
     queueMicrotask(() => { setHighContrast(savedContrast); setTextScale(savedScale); });
     if (localStorage.getItem('abyssiq-reduced') === 'true') queueMicrotask(() => setReduced(true));
     queueMicrotask(() => {
-      void refreshProfile().then(() => active ? send({ action: 'resume', id: active }) : null)
+      void refreshProfile().then(async () => {
+        if (!active) return null;
+        let state = await send({ action: 'resume', id: active });
+        try {
+          const pending = JSON.parse(localStorage.getItem(pendingDraftKey) ?? 'null') as
+            { id?: string; roundId?: string; answer?: string } | null;
+          if (pending?.id === active && pending.roundId === state.active?.id && typeof pending.answer === 'string') {
+            state = await send({ action: 'draft', id: active, roundId: pending.roundId, answer: pending.answer });
+          }
+          if (!state.active || pending?.roundId !== state.active.id) localStorage.removeItem(pendingDraftKey);
+        } catch { /* Invalid local drafts never replace the server's saved answer. */ }
+        return state;
+      })
         .then((state) => { if (state) show(state); })
         .catch(() => setError('Could not connect to AbyssIQ. Reload to try again.'));
     });
@@ -238,6 +252,7 @@ export function Game() {
   function draft(value: string) {
     setAnswer(value);
     if (!game || !round) return;
+    localStorage.setItem(pendingDraftKey, JSON.stringify({ id: game.id, roundId: round.id, answer: value }));
     queuedDraft.current = { action: 'draft', id: game.id, roundId: round.id, answer: value };
     if (draftTimer.current) clearTimeout(draftTimer.current);
     draftTimer.current = setTimeout(() => void flushDraft(), seconds <= 2 ? 0 : 125);
@@ -251,6 +266,7 @@ export function Game() {
   }
 
   function play(mode: Mode, pack?: string, date?: string) {
+    localStorage.removeItem(pendingDraftKey);
     prepareAudio(audioRef.current);
     cue('start', audioRef.current);
     setNotice('');
@@ -271,6 +287,7 @@ export function Game() {
   function menu() {
     if (game?.completed) {
       localStorage.removeItem(activeKey);
+      localStorage.removeItem(pendingDraftKey);
       setGame(null);
     }
     setPage('menu');
