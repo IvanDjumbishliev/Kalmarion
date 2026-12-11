@@ -2,12 +2,27 @@ import { randomInt, randomUUID } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { db } from './db';
 import { dailyQuestions, DiveError } from './dives';
-import { matchAnswer, utcDay } from './scoring';
+import { matchAnswer, utcDay, type MatchOutcome } from './scoring';
 
 const ACTIVE_WINDOW = 30_000;
 const ROOM_DURATION = 3_600_000;
 const MAX_LIVES = 5;
 const REWARD = 180;
+const FUSE_MIN = 10_000;
+const FUSE_MAX = 30_000;
+const PASS_MIN_REMAINING = 8_000;
+
+export function newPressureDeadline(now: number, random: (min: number, max: number) => number = randomInt) {
+  return now + random(FUSE_MIN, FUSE_MAX + 1);
+}
+
+export function keepPressureDeadline(deadline: number, now: number) {
+  return Math.max(deadline, now + PASS_MIN_REMAINING);
+}
+
+export function canPassPressureAnswer<T>(result: MatchOutcome<T>): result is { type: 'exact' | 'alias'; answer: T } {
+  return result.type === 'exact' || result.type === 'alias';
+}
 
 type Participant = {
   id: string;
@@ -58,7 +73,7 @@ async function newQuestion(tx: Prisma.TransactionClient, state: State, now: numb
   const version = pool[randomInt(pool.length)];
   state.version = version.id;
   state.prompt = version.prompt;
-  state.deadline = now + randomInt(14_000, 32_001);
+  state.deadline = newPressureDeadline(now);
   state.used = [];
   state.turn = randomUUID();
 }
@@ -232,7 +247,7 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
       } else {
         const answers = await tx.answer.findMany({ where: { versionId: state.version }, include: { aliases: true } });
         const matched = matchAnswer(command.answer, answers);
-        if (matched.type !== 'exact' && matched.type !== 'alias') failure = 'That answer was not recognized.';
+        if (!canPassPressureAnswer(matched)) failure = 'That answer was not recognized.';
         else if (state.used.includes(matched.answer.canonical)) failure = 'That answer has already been used.';
         else {
           state.used.push(matched.answer.canonical);
@@ -242,6 +257,7 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
             if (member.meter >= REWARD) { member.meter -= REWARD; member.lives++; }
           }
           state.holder = nextHolder(state);
+          state.deadline = keepPressureDeadline(state.deadline!, now);
           state.turn = randomUUID();
           if (state.used.length === answers.length) await newQuestion(tx, state, now);
         }
