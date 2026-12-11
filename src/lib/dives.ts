@@ -43,7 +43,8 @@ export function publicDive(dive: LoadedDive, now = Date.now()) {
   };
 }
 
-export type DiveView = ReturnType<typeof publicDive>;
+export type AnswerFeedback = 'spelling_hint' | 'ambiguous' | 'rejected';
+export type DiveView = ReturnType<typeof publicDive> & { answerFeedback?: AnswerFeedback };
 export type Mode = 'endless' | 'daily' | 'archive' | 'expedition';
 
 export async function dailyQuestions(day: string) {
@@ -141,6 +142,7 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
 type Action =
   | { action: 'resume' | 'next'; id: string }
   | { action: 'report'; id: string; roundId: string }
+  | { action: 'skip'; id: string; roundId: string }
   | { action: 'submit' | 'draft'; id: string; roundId: string; answer: string };
 
 export async function updateDive(player: string, command: Action, receivedAt: number) {
@@ -183,12 +185,18 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
       await tx.round.update({ where: { id: round.id }, data: { draft: command.answer } });
       return publicDive(dive);
     }
-    if (!expired && command.action !== 'submit') return publicDive(dive);
-    const submission = (expired || command.action !== 'submit' ? round.draft : command.answer).trim();
-    const matched = matchAnswer(submission, round.version.answers);
-    const points = matched?.points ?? 0;
+    if (!expired && command.action !== 'submit' && command.action !== 'skip') return publicDive(dive);
+    const submission = expired ? round.draft.trim() : command.action === 'submit' ? command.answer.trim() : '';
+    const matched = !expired && command.action === 'skip' ? null : matchAnswer(submission, round.version.answers);
+    if (!expired && command.action === 'submit' && matched?.type !== 'exact' && matched?.type !== 'alias') {
+      // Discard any previously saved rejected draft so timeout cannot award it later.
+      await tx.round.update({ where: { id: round.id }, data: { draft: '' } });
+      return { ...await reload(), answerFeedback: matched?.type ?? 'rejected' };
+    }
+    const accepted = matched?.type === 'exact' || matched?.type === 'alias' ? matched.answer : null;
+    const points = accepted?.points ?? 0;
     await tx.round.update({ where: { id: round.id }, data: {
-      submission, canonical: matched?.canonical, points, expired, submittedAt: new Date(receivedAt),
+      submission, canonical: accepted?.canonical, points, expired, submittedAt: new Date(receivedAt),
     } });
     const last = round.position === ROUND_COUNT - 1;
     let competitive = false;

@@ -10,6 +10,7 @@ const body = z.union([
     pack: z.string().max(80).optional(), date: z.iso.date().optional() }),
   z.object({ action: z.enum(['resume', 'next']), id }),
   z.object({ action: z.literal('report'), id, roundId: id }),
+  z.object({ action: z.literal('skip'), id, roundId: id }),
   z.object({ action: z.enum(['submit', 'draft']), id, roundId: id, answer: z.string().max(160) }),
 ]);
 

@@ -10,11 +10,12 @@ function question(id: string) {
 }
 
 function match(id: string, submission: string) {
-  return matchAnswer(submission, question(id).answers.map((answer) => ({
+  const result = matchAnswer(submission, question(id).answers.map((answer) => ({
     ...answer,
     normalized: normalize(answer.canonical),
     aliases: answer.aliases.map((alias) => ({ normalized: normalize(alias) })),
   })));
+  return result.type === 'exact' || result.type === 'alias' ? result.answer : undefined;
 }
 
 describe('catalog corrections', () => {

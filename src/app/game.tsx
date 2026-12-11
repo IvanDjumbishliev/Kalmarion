@@ -58,6 +58,7 @@ export function Game() {
   const [page, setPage] = useState('menu');
   const [invitedCode, setInvitedCode] = useState('');
   const [answer, setAnswer] = useState('');
+  const [answerFeedback, setAnswerFeedback] = useState('');
   const [seconds, setSeconds] = useState(25);
   const [reset, setReset] = useState('');
   const [archiveQuery, setArchiveQuery] = useState('');
@@ -118,11 +119,11 @@ export function Game() {
     setCreature(state.character);
   }
 
-  function show(state: DiveView, foreground = true) {
+  function show(state: DiveView, foreground = true, preserveAnswer = false) {
     clockOffset.current = state.now - Date.now();
     setSeconds(state.active ? Math.max(0, Math.ceil((state.active.deadline - state.now) / 1000)) : 0);
     setGame(state);
-    setAnswer(state.active?.draft ?? '');
+    if (!preserveAnswer) setAnswer(state.active?.draft ?? '');
     if (foreground) setPage('game');
     if (state.completed) {
       // Keep the finished dive available so a refresh restores its report.
@@ -140,8 +141,16 @@ export function Game() {
     setError('');
     setNotice('');
     try {
-      if ('action' in command && command.action === 'resume') await flushDraft();
+      if ('action' in command && (command.action === 'resume' || command.action === 'submit' || command.action === 'skip')) await flushDraft();
       const state = await send(command);
+      if (state.answerFeedback) {
+        setAnswerFeedback(state.answerFeedback);
+        localStorage.removeItem(pendingDraftKey);
+        show(state, true, true);
+        requestAnimationFrame(() => field.current?.focus());
+        return;
+      }
+      setAnswerFeedback('');
       setReviewLast(state.completed && !!game?.active);
       const result = state.results.at(-1);
       const finishedRound = game?.active && result?.id === game.active.id && state.id === game.id;
@@ -251,6 +260,7 @@ export function Game() {
 
   function draft(value: string) {
     setAnswer(value);
+    setAnswerFeedback('');
     if (!game || !round) return;
     localStorage.setItem(pendingDraftKey, JSON.stringify({ id: game.id, roundId: round.id, answer: value }));
     queuedDraft.current = { action: 'draft', id: game.id, roundId: round.id, answer: value };
@@ -384,12 +394,15 @@ export function Game() {
               <h1>{round.prompt}</h1>
               <form onSubmit={submit}>
                 <label htmlFor="answer">Your answer</label>
-                <input ref={field} id="answer" enterKeyHint="send" autoCapitalize="none" spellCheck={false} value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0}
+                <input ref={field} id="answer" enterKeyHint="send" autoCapitalize="none" spellCheck={false} value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0} className={answerFeedback ? 'answer-rejected' : undefined}
                   onChange={(event) => draft(event.target.value)} />
+                {answerFeedback && <p className="answer-feedback" role="status">{answerFeedback === 'spelling_hint'
+                  ? 'Check your spelling and try again.' : answerFeedback === 'ambiguous'
+                    ? 'That answer is ambiguous. Try a more specific answer.' : 'Answer not recognized. Try another answer.'}</p>}
                 <div className="buttons">
                   <button className="primary" disabled={busy || !answer.trim() || !seconds}>Submit</button>
                   <button type="button" disabled={busy} onClick={() => void act(seconds
-                    ? { action: 'submit', id: game.id, roundId: round.id, answer: '' }
+                    ? { action: 'skip', id: game.id, roundId: round.id }
                     : { action: 'resume', id: game.id })}>{seconds ? 'Skip' : 'Check result'}</button>
                 </div>
               </form>
@@ -541,7 +554,7 @@ export function Game() {
             }} />
           </label>)}
           <details><summary>How to play</summary>
-            <p>Enter one valid answer before the timer expires. The most uncommon accepted answers take you deepest.</p>
+            <p>Try another answer if yours is not recognized. Skip or let the timer expire to finish the round.</p>
             <p>Surface earns 10 points, Overthought 15, Drift 30, Twilight 60, Abyssal 85, and Uncharted 100. Press Enter to submit.</p>
           </details></>}
       </section>}

@@ -24,6 +24,57 @@ test('daily restart resumes the original deadline and one concurrent answer scor
   expect(restart.results[0].uncharted).toBe(exact);
 });
 
+test('a rejected guess keeps the round open, clears its draft, then accepts a retry', async ({ request }) => {
+  const start = await request.post('/api/dive', { data: { action: 'start', mode: 'endless' } });
+  const initial: DiveView = await start.json();
+  const round = await db.round.findUniqueOrThrow({ where: { id: initial.active!.id }, include: { version: { include: { answers: true } } } });
+  await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId: round.id, answer: 'qzxv987' } });
+  const rejected = await request.post('/api/dive', { data: {
+    action: 'submit', id: initial.id, roundId: round.id, answer: 'qzxv987',
+  } });
+  const retry: DiveView = await rejected.json();
+  expect(retry).toMatchObject({ id: initial.id, score: initial.score, answerFeedback: 'rejected' });
+  expect(retry.active).toMatchObject({ id: round.id, prompt: initial.active!.prompt, deadline: initial.active!.deadline, draft: '' });
+  expect(retry.results).toHaveLength(0);
+  const saved = await db.round.findUniqueOrThrow({ where: { id: round.id } });
+  expect(saved.draft).toBe('');
+
+  const valid = round.version.answers.find(({ points }) => points === 100)!.canonical;
+  const accepted = await request.post('/api/dive', { data: { action: 'submit', id: initial.id, roundId: round.id, answer: valid } });
+  const finished: DiveView = await accepted.json();
+  expect(finished.results).toHaveLength(1);
+  expect(finished.results[0]).toMatchObject({ submitted: valid, points: 100 });
+});
+
+test('a rejected draft cannot score when the round later times out', async ({ request }) => {
+  const initial: DiveView = await (await request.post('/api/dive', { data: { action: 'start', mode: 'endless' } })).json();
+  const roundId = initial.active!.id;
+  await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId, answer: 'qzxv987' } });
+  await request.post('/api/dive', { data: { action: 'submit', id: initial.id, roundId, answer: 'qzxv987' } });
+  await db.round.update({ where: { id: roundId }, data: { deadline: new Date(0) } });
+  const expired: DiveView = await (await request.post('/api/dive', { data: { action: 'resume', id: initial.id } })).json();
+  expect(expired.results[0]).toMatchObject({ expired: true, submitted: '', points: 0 });
+});
+
+test('the game lets a player retry an unrecognized answer in the same round', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Endless Ocean' }).click();
+  await expect(page.getByTestId('round-counter')).toHaveText('01 / 07');
+  const id = await page.evaluate(() => localStorage.getItem('abyssiq-active'));
+  expect(id).toBeTruthy();
+  const before: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  const field = page.getByLabel('Your answer');
+  await field.fill('qzxv987');
+  await page.getByRole('button', { name: 'Submit' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'Answer not recognized' })).toBeVisible();
+  await expect(field).toBeFocused();
+  await expect(page.getByTestId('round-counter')).toHaveText('01 / 07');
+  const after: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  expect(after.active).toMatchObject({ id: before.active!.id, prompt: before.active!.prompt, deadline: before.active!.deadline, draft: '' });
+  expect(after.score).toBe(before.score);
+  expect(after.results).toHaveLength(0);
+});
+
 test('a late guess scores zero and a new tab retains the original timer', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Endless Ocean' }).click();

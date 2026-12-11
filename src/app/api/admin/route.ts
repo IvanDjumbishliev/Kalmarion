@@ -92,7 +92,8 @@ export async function POST(request: Request) {
           include: { answers: { include: { aliases: true } } },
         });
         const matched = matchAnswer(command.answer, version?.answers ?? []);
-        return { canonical: matched?.canonical, points: matched?.points ?? 0 };
+        const answer = matched.type === 'exact' || matched.type === 'alias' ? matched.answer : null;
+        return { canonical: answer?.canonical, points: answer?.points ?? 0 };
       } else if (command.action === 'frequency') {
         const version = await tx.questionVersion.findFirst({
           where: { questionId: command.question }, orderBy: { revision: 'desc' }, select: { id: true },

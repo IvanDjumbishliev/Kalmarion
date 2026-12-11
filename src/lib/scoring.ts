@@ -46,19 +46,52 @@ function oneTypoApart(left: string, right: string) {
   return edits + Number(a < left.length || b < right.length) <= 1;
 }
 
-export function matchAnswer<T extends { normalized: string; aliases: { normalized: string }[] }>(
+// Keep punctuation that can change the meaning of mathematical or technical answers.
+export function normalizeAnswer(text: string) {
+  return text.toLowerCase().replaceAll('♀', 'female').replaceAll('♂', 'male')
+    .replace(/[−﹣－]/gu, '-').replace(/[⁄／]/gu, '/').normalize('NFKD').replace(/\p{M}/gu, '')
+    .replace(/\s+/gu, '');
+}
+
+export type MatchOutcome<T> =
+  | { type: 'exact' | 'alias'; answer: T }
+  | { type: 'spelling_hint' | 'ambiguous' | 'rejected' };
+
+export function matchAnswer<T extends { normalized: string; canonical?: string; aliases: { normalized: string }[] }>(
   submission: string, answers: T[],
-) {
+) : MatchOutcome<T> {
   const name = normalize(submission);
-  if (!name) return undefined;
-  const exact = answers.find((answer) => answer.normalized === name);
-  if (exact) return exact;
-  const matches = answers.filter(({ aliases }) => aliases.some((alias) => alias.normalized === name));
-  if (matches.length === 1) return matches[0];
-  if (matches.length > 1 || name.length < 6) return undefined;
+  if (!name) return { type: 'rejected' };
+
+  const precise = normalizeAnswer(submission);
+  // Dots in letter abbreviations (e.g. U.K.) remain compatible with stored aliases;
+  // symbols, fractions, and all numeric forms must match a canonical spelling exactly.
+  const protectedInput = /[+#/]/u.test(submission) || /\d/u.test(submission) || /(^|\s)-/u.test(submission);
+  const exactCanonical = answers.filter((answer) => answer.canonical && normalizeAnswer(answer.canonical) === precise);
+  if (exactCanonical.length === 1) return { type: 'exact', answer: exactCanonical[0] };
+  if (exactCanonical.length > 1) return { type: 'ambiguous' };
+
+  // Legacy normalized values intentionally remain usable for ordinary words/abbreviations.
+  if (!protectedInput) {
+    const exact = answers.filter((answer) => answer.normalized === name);
+    if (exact.length === 1) return { type: 'exact', answer: exact[0] };
+    if (exact.length > 1) return { type: 'ambiguous' };
+    const aliases = answers.filter(({ aliases }) => aliases.some((alias) => alias.normalized === name));
+    if (aliases.length === 1) return { type: 'alias', answer: aliases[0] };
+    if (aliases.length > 1) return { type: 'ambiguous' };
+  }
+
+  // Fuzzy matching is only a hint. Never attempt it for numeric or punctuation-sensitive input.
+  if (protectedInput || name.length < 5) return { type: 'rejected' };
   const typoMatches = answers.filter((answer) => [answer.normalized, ...answer.aliases.map((alias) => alias.normalized)]
-    .some((candidate) => candidate.length >= 6 && oneTypoApart(name, candidate)));
-  return typoMatches.length === 1 ? typoMatches[0] : undefined;
+    .some((candidate) => {
+      if (!/^[\p{L}]+$/u.test(candidate)) return false;
+      return name.length === 5 && candidate.length === 5
+        ? oneTypoApart(name, candidate) && [...name].some((letter, index) => letter !== candidate[index] &&
+          name[index] === candidate[index + 1] && name[index + 1] === candidate[index])
+        : name.length >= 6 && candidate.length >= 6 && oneTypoApart(name, candidate);
+    }));
+  return typoMatches.length === 1 ? { type: 'spelling_hint' } : typoMatches.length > 1 ? { type: 'ambiguous' } : { type: 'rejected' };
 }
 
 export function zoneIndex(score: number) {

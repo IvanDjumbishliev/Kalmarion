@@ -165,6 +165,10 @@ dialog::backdrop { background: #040d15b9; }
 .dive-readout progress::-moz-progress-bar { background: var(--cyan); }
 .dive-readout form label { font-size: .8rem; }
 .dive-readout form .buttons .primary { min-width: 6rem; }
+.answer-feedback { color: #ffc0bb; font-size: .82rem; margin: -.35rem 0 .45rem !important; }
+input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease-in-out; }
+@keyframes answer-nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { input.answer-rejected { animation: none; } }
 .dive-companion {
   pointer-events: none; position: fixed; left: 72%; top: var(--world-anchor); width: clamp(4.5rem, 16vw, 10.5rem);
   transform: translate(-50%, -50%); display: grid; justify-items: center; z-index: 1;

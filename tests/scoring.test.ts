@@ -5,35 +5,61 @@ import { parseQuestionCsv } from '../src/lib/csv';
 
 describe('answer matching', () => {
   const answers = [
-    { normalized: 'unitedkingdom', aliases: [{ normalized: 'uk' }] },
-    { normalized: 'saopaulo', aliases: [] },
+    { canonical: 'United Kingdom', normalized: 'unitedkingdom', aliases: [{ normalized: 'uk' }] },
+    { canonical: 'São Paulo', normalized: 'saopaulo', aliases: [{ normalized: 'saopaulocity' }] },
   ];
-  it('normalizes accents, punctuation, casing and whitespace', () => {
+  it('matches accents and capitalization, abbreviations, and exact aliases', () => {
     expect(normalize('  São   Paulo!  ')).toBe('saopaulo');
-    expect(matchAnswer('U.K.', answers)).toEqual(answers[0]);
-    expect(matchAnswer('são paulo', answers)).toEqual(answers[1]);
+    expect(matchAnswer('UNITED KINGDOM', answers)).toEqual({ type: 'exact', answer: answers[0] });
+    expect(matchAnswer('UK', answers)).toEqual({ type: 'alias', answer: answers[0] });
+    expect(matchAnswer('U.K.', answers)).toEqual({ type: 'alias', answer: answers[0] });
+    expect(matchAnswer('são paulo', answers)).toEqual({ type: 'exact', answer: answers[1] });
+    expect(matchAnswer('sao paulo city', answers)).toEqual({ type: 'alias', answer: answers[1] });
   });
   it('rejects unmatched and ambiguous alternatives', () => {
-    expect(matchAnswer('Universal Kingdom', answers)).toBeUndefined();
-    expect(matchAnswer('???', answers)).toBeUndefined();
-    expect(matchAnswer('UK', [...answers, { normalized: 'unknown', aliases: [{ normalized: 'uk' }] }])).toBeUndefined();
-    expect(matchAnswer('UK', [...answers, { normalized: 'uk', aliases: [{ normalized: 'uk' }] }])?.normalized).toBe('uk');
+    expect(matchAnswer('Universal Kingdom', answers)).toEqual({ type: 'rejected' });
+    expect(matchAnswer('???', answers)).toEqual({ type: 'rejected' });
+    expect(matchAnswer('UK', [...answers, { canonical: 'Unknown', normalized: 'unknown', aliases: [{ normalized: 'uk' }] }]))
+      .toEqual({ type: 'ambiguous' });
+    expect(matchAnswer('UK', [...answers, { canonical: 'UK', normalized: 'uk', aliases: [] }]))
+      .toEqual({ type: 'exact', answer: { canonical: 'UK', normalized: 'uk', aliases: [] } });
   });
-  it('accepts one conservative typo in a long canonical name or alias', () => {
-    for (const typo of ['saopualo', 'saopauloo', 'saopaul', 'saopau1o']) {
-      expect(matchAnswer(typo, answers)).toBe(answers[1]);
+  it('hints about conservative one-edit textual typos without scoring them', () => {
+    for (const typo of ['saopualo', 'saopauloo', 'saopaul']) {
+      expect(matchAnswer(typo, answers)).toEqual({ type: 'spelling_hint' });
     }
-    const withAlias = [{ normalized: 'unitedkingdom', aliases: [{ normalized: 'greatbritain' }] }];
-    expect(matchAnswer('greatbritai', withAlias)).toBe(withAlias[0]);
+    expect(matchAnswer('Itlay', [{ canonical: 'Italy', normalized: 'italy', aliases: [] }]))
+      .toEqual({ type: 'spelling_hint' });
+    expect(matchAnswer('Chnia', [{ canonical: 'China', normalized: 'china', aliases: [] }]))
+      .toEqual({ type: 'spelling_hint' });
+    const withAlias = [{ canonical: 'United Kingdom', normalized: 'unitedkingdom', aliases: [{ normalized: 'greatbritain' }] }];
+    expect(matchAnswer('greatbritai', withAlias)).toEqual({ type: 'spelling_hint' });
   });
   it('rejects multiple typos, short-name fuzziness, and ambiguous near matches', () => {
-    expect(matchAnswer('saopau1x', answers)).toBeUndefined();
-    expect(matchAnswer('ul', answers)).toBeUndefined();
+    expect(matchAnswer('saopau1x', answers)).toEqual({ type: 'rejected' });
+    expect(matchAnswer('ul', answers)).toEqual({ type: 'rejected' });
     const ambiguous = [
-      { normalized: 'planet', aliases: [] },
-      { normalized: 'planer', aliases: [] },
+      { canonical: 'Planet', normalized: 'planet', aliases: [] },
+      { canonical: 'Planer', normalized: 'planer', aliases: [] },
     ];
-    expect(matchAnswer('planel', ambiguous)).toBeUndefined();
+    expect(matchAnswer('planel', ambiguous)).toEqual({ type: 'ambiguous' });
+  });
+  it('does not fuzz numeric answers or collapse meaningful punctuation', () => {
+    const math = [
+      { canonical: '-12', normalized: '12', aliases: [] },
+      { canonical: '12', normalized: '12', aliases: [] },
+      { canonical: '1/2', normalized: '12', aliases: [] },
+      { canonical: 'C', normalized: 'c', aliases: [] },
+      { canonical: 'C++', normalized: 'c', aliases: [] },
+      { canonical: 'C#', normalized: 'c', aliases: [] },
+    ];
+    expect(matchAnswer('-12', math)).toEqual({ type: 'exact', answer: math[0] });
+    expect(matchAnswer('12', math)).toEqual({ type: 'exact', answer: math[1] });
+    expect(matchAnswer('1/2', math)).toEqual({ type: 'exact', answer: math[2] });
+    expect(matchAnswer('-13', math)).toEqual({ type: 'rejected' });
+    expect(matchAnswer('C++', math)).toEqual({ type: 'exact', answer: math[4] });
+    expect(matchAnswer('C#', math)).toEqual({ type: 'exact', answer: math[5] });
+    expect(matchAnswer('C', math)).toEqual({ type: 'exact', answer: math[3] });
   });
 });
 

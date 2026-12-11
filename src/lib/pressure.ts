@@ -232,13 +232,13 @@ export async function pressure(player: string, command: Command): Promise<RoomVi
       } else {
         const answers = await tx.answer.findMany({ where: { versionId: state.version }, include: { aliases: true } });
         const matched = matchAnswer(command.answer, answers);
-        if (!matched) failure = 'That answer was not recognized.';
-        else if (state.used.includes(matched.canonical)) failure = 'That answer has already been used.';
+        if (matched.type !== 'exact' && matched.type !== 'alias') failure = 'That answer was not recognized.';
+        else if (state.used.includes(matched.answer.canonical)) failure = 'That answer has already been used.';
         else {
-          state.used.push(matched.canonical);
-          state.event = `${member.name} passed the pressure with ${matched.canonical}.`;
-          if (matched.points >= 60 && member.lives < MAX_LIVES) {
-            member.meter += matched.points;
+          state.used.push(matched.answer.canonical);
+          state.event = `${member.name} passed the pressure with ${matched.answer.canonical}.`;
+          if (matched.answer.points >= 60 && member.lives < MAX_LIVES) {
+            member.meter += matched.answer.points;
             if (member.meter >= REWARD) { member.meter -= REWARD; member.lives++; }
           }
           state.holder = nextHolder(state);
