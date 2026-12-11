@@ -8,8 +8,8 @@ Phase 2 audit. Section numbers refer to the original master specification. Brows
 | 2. Stack | Complete and verified | Next.js, strict TypeScript, PostgreSQL, Prisma, Auth.js, Tailwind, Zod, Vitest, and Playwright. Phase 2 explicitly permits SSE. Ocean transitions now use CSS to honor reduced motion before hydration. |
 | 3. Branding | Complete and verified | AbyssIQ terminology and original Pip artwork appear in desktop and mobile captures. |
 | 4–5. Gameplay and scoring | Complete and verified | Seven timed free-text questions, feedback, results, replay, and every authoritative scoring outcome. Client-provided point fields cannot change results. |
-| 6–7. Data | Complete and verified | 654 unique sourced prompts and 9,065 canonical answer records. Finite pools and aliases are compiled from bounded reference snapshots. The local database and restored backup both pass catalog validation. |
-| 8. Matching | Partially implemented | Canonical and alias normalization, ambiguity handling and correction reports. Controlled typo tolerance and further alias coverage remain open. |
+| 6–7. Data | Complete and verified | 654 unique sourced prompts and 9,062 active canonical answers. Finite pools and aliases are compiled from bounded reference snapshots. The catalog correction revisions exclude Vatican City from UN-member pools, align region wording with its stated source, and correct reviewed Nobel, film, and Pokémon names. Existing dive versions remain unchanged. |
+| 8. Matching | Partially implemented | Canonical and alias normalization, ambiguity handling, correction reports, and three explicitly reviewed Generation I transpositions. Broader alias coverage remains open. |
 | 9. Rarity | Partially implemented | Frozen answer versions and observed submission counts in administration. Assignments use editorial estimates and source proxies. Full question-by-question rarity review remains open. |
 | 10–11. Visuals and depth | Complete and verified | Original sprites, animated scene and eight depth zones. Desktop and mobile screenshot inspection caught a reduced-motion hydration bug that was fixed. |
 | 12–13. Menu and gameplay | Partially implemented | Main actions, loading feedback and controls verified at desktop/mobile sizes. Physical mobile keyboard behavior is still unverified. |
@@ -32,7 +32,7 @@ Phase 2 audit. Section numbers refer to the original master specification. Brows
 | 32. Database | Complete and verified | PostgreSQL migrations, indexes, persistent room state, and authoritative locks. Fresh migration, backup/restore and seed validation passed. |
 | 33. Security | Partially implemented | Concurrent scoring, late guesses and daily restart covered. Administrative access checks, signed-in privacy and database-backed rate limits implemented. No independent penetration test or load audit. |
 | 34–35. Accessibility/performance | Partially implemented | Desktop/mobile screenshot and overflow review completed. Full assistive-technology and sustained concurrent-load checks remain open. |
-| 36. Tests | Partially implemented | 11 unit tests and 30 desktop/mobile browser and API runs pass, including the full suite against a production build. See individual feature rows for coverage gaps. |
+| 36. Tests | Partially implemented | 16 unit tests and 34 desktop/mobile browser and API runs pass. The browser suite verifies draft and completed-report restoration after refresh. See individual feature rows for coverage gaps. |
 | 37–39. Execution/done | Partially implemented | Local production build, PostgreSQL backup/restore, Docker Compose installation, health checks, and live room smoke test pass. |
 | Hosted or physical-device checks | Blocked by external infrastructure | No authorized production host or secondary physical device. Browser-context verification does not establish real-device deployment. |
 
@@ -43,7 +43,10 @@ Phase 2 audit. Section numbers refer to the original master specification. Brows
 - [x] Answer label follows an animated world-depth camera. Timer and score survive navigation and reload.
 - [x] Distinct rarity effects, sound cues, and reduced-motion behavior.
 - [x] Browser screenshot review and overflow checks at the six requested dimensions. Shortened viewport checks cover keyboard-sized space in Chromium.
-- [x] All 654 questions, 9,065 canonical answers, and 13 expedition pools verified after the scoring migration.
+- [x] The expanded catalog contains 654 questions, 9,062 active canonical answers, and 13 expedition pools.
+- [x] Catalog fact corrections shipped as new question revisions; the active catalog validates at 654 questions, 9,062 canonical answers, and 13 expedition pools. Historical dive snapshots remain intact.
+- [x] Typed drafts and completed dive reports restore after a page refresh; the full desktop/mobile Playwright suite passes.
+- [x] Updated depth scenery and live title/question screenshots reviewed in Chromium. Captures: `/home/djumbata/.t3/userdata/browser-artifacts/browser-screenshot-localhost-mxiluc9z-57814a3e.png` and `/home/djumbata/.t3/userdata/browser-artifacts/browser-screenshot-localhost-mxilv0fi-c79428d8.png`.
 - [ ] Physical mobile keyboard behavior and hosted multiplayer are outside the local Chromium evidence.
 
 See the [visual review and capture instructions](phase-3-visual-review.md).
