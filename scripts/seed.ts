@@ -18,6 +18,7 @@ async function seed() {
   const revised = new Set([
     ...starterCatalog.map(({ id }) => id), 'dex-gen-1', 'dex-type-poison',
     'dex-ability-poison-point', 'dex-ability-rivalry',
+    'dex-gen-2', 'dex-gen-3', 'oscar-best-picture-1990', 'nobel-physics-1920',
   ]);
   for (const item of bank) {
     const { id, prompt, sources, answers, ...metadata } = item;

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { expandedCatalog } from '../scripts/catalog';
 import { currentAward } from '../scripts/catalog/scoring-edition';
+import rarityEditorial from '../scripts/catalog/rarity-overrides.json';
+import legacyUncharted from '../scripts/catalog/legacy-uncharted.json';
 import { matchAnswer, normalize } from '../src/lib/scoring';
 
 function question(id: string) {
@@ -19,6 +21,42 @@ function match(id: string, submission: string) {
 }
 
 describe('catalog corrections', () => {
+  it('keeps editorial rarity overrides distinct from measured player frequencies', () => {
+    const overrides = rarityEditorial.questions as Record<string, Record<string, {
+      points: number; reason: string; familiarityEstimate: string;
+    }>>;
+    expect(rarityEditorial.calibration).toContain('not player-submission frequencies');
+    for (const [id, entries] of Object.entries(overrides)) {
+      const item = question(id);
+      const expectedUncharted = Object.entries(entries).filter(([, value]) => value.points === 100).map(([name]) => name);
+      expect(item.answers.filter(({ points }) => points === 100).map(({ canonical }) => canonical)).toEqual(expectedUncharted);
+      const awarded = item.answers.map((answer) => ({
+        canonical: answer.canonical,
+        points: currentAward(id, answer.canonical, answer.points),
+      }));
+      expect(awarded.filter(({ points }) => points === 100).map(({ canonical }) => canonical))
+        .toEqual(expectedUncharted);
+      for (const [canonical, entry] of Object.entries(entries)) {
+        expect(awarded.find((answer) => answer.canonical === canonical)?.points).toBe(entry.points);
+        expect(entry.reason.length).toBeGreaterThan(10);
+        expect(entry.familiarityEstimate).toBeTruthy();
+      }
+    }
+    expect(currentAward('dex-gen-2', 'Tyranitar', 85)).toBe(10);
+    expect(currentAward('dex-gen-2', 'Celebi', 100)).toBe(15);
+    expect(currentAward('dex-gen-3', 'Deoxys', 100)).toBe(30);
+    expect(currentAward('oscar-best-picture-1990', 'The Silence of the Lambs', 100)).toBe(15);
+    expect(currentAward('nobel-physics-1920', 'Enrico Fermi', 85)).toBe(30);
+  });
+
+  it('preserves untouched compiler Uncharted selections by question ID until review', () => {
+    expect(legacyUncharted.note).toContain('not popularity estimates');
+    for (const [id, canonical] of Object.entries(legacyUncharted.questions)) {
+      expect(question(id).answers.filter(({ points }) => points === 100).map(({ canonical: answer }) => answer))
+        .toEqual([canonical]);
+    }
+  });
+
   it('uses the Countries classifications and rejects Vatican City in UN member questions', () => {
     const regionQuestions = expandedCatalog.filter(({ subcategory }) => subcategory === 'World regions');
     expect(regionQuestions.length).toBeGreaterThan(0);

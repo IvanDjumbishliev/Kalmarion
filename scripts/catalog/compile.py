@@ -11,6 +11,9 @@ from pathlib import Path
 source = Path(sys.argv[1])
 output = Path(__file__).parent
 bank = defaultdict(list)
+rarity_editorial = json.loads((output / "rarity-overrides.json").read_text())
+rarity_overrides = rarity_editorial["questions"]
+legacy_uncharted = json.loads((output / "legacy-uncharted.json").read_text())["questions"]
 
 # Keep the other answers' published tiers when removing the ineligible Vatican City.
 # Give the two Nidoran species equal credit where the original rank split the pair.
@@ -38,7 +41,8 @@ def slug(value):
 
 
 def add(category, family, key, prompt, members, refs, minimum=4, maximum=145):
-    """Members are ordered from most to least familiar."""
+    """Compile baseline tiers; reviewed questions take their explicit editorial tiers."""
+    question_overrides = rarity_overrides.get(key, {})
     ordered = {}
     for entry in members:
         name, *aliases = [entry] if isinstance(entry, str) else entry
@@ -47,6 +51,16 @@ def add(category, family, key, prompt, members, refs, minimum=4, maximum=145):
             ordered.setdefault(normal(name), (name, aliases))
     if not minimum <= len(ordered) <= maximum:
         return
+    absent_overrides = set(question_overrides) - {name for name, _ in ordered.values()}
+    if absent_overrides:
+        raise ValueError(f"{key}: editorial overrides reference missing answers: {sorted(absent_overrides)}")
+    if question_overrides and sum(item["points"] == 100 for item in question_overrides.values()) != 1:
+        raise ValueError(f"{key}: reviewed questions need exactly one explicit Uncharted override")
+    inherited_uncharted = legacy_uncharted.get(key)
+    if not question_overrides and not inherited_uncharted:
+        raise ValueError(f"{key}: choose an Uncharted answer explicitly before compiling this question")
+    if inherited_uncharted and normal(inherited_uncharted) not in ordered:
+        raise ValueError(f"{key}: inherited Uncharted answer is absent from the source pool")
     signature = set(ordered)
     for existing in bank[category]:
         previous = {normal(answer["canonical"]) for answer in existing["answers"]}
@@ -61,11 +75,20 @@ def add(category, family, key, prompt, members, refs, minimum=4, maximum=145):
     tiers = (15, 35, 60, 85)
     for index, (name, aliases) in enumerate(ordered.values()):
         rank = index / max(1, len(ordered) - 2)
-        points = 100 if index == len(ordered) - 1 else tiers[min(3, round(rank * 3))]
+        points = tiers[min(3, round(rank * 3))]
         points = point_corrections.get(key, {}).get(name, points)
+        override = question_overrides.get(name)
+        if override:
+            # Compiled snapshots retain edition-one point values. Seed-time award
+            # conversion uses the explicit edition-two points in this file.
+            points = {10: 15, 15: 35, 30: 35, 60: 60, 85: 85, 100: 100}[override["points"]]
+        elif inherited_uncharted and normal(name) == normal(inherited_uncharted):
+            points = 100
         accepted = {normal(alias): alias.strip() for alias in aliases if normal(alias) and candidates[normal(alias)] == 1
                     and normal(alias) != normal(name)}
         answers.append({"canonical": name, "aliases": list(accepted.values()), "points": points})
+    if sum(answer["points"] == 100 for answer in answers) != 1:
+        raise ValueError(f"{key}: compiled question must have exactly one Uncharted answer")
     bank[category].append({
         "id": key, "prompt": prompt, "category": category, "subcategory": family,
         "difficulty": "hard" if category in ("Animals", "Astronomy", "History") else "mixed",
