@@ -1,5 +1,6 @@
 import animals from './animals.json';
 import astronomy from './astronomy.json';
+import accessibleSupplement from './accessible-supplement.json';
 import games from './games.json';
 import general from './general-knowledge.json';
 import geography from './geography.json';
@@ -23,5 +24,5 @@ export type CatalogQuestion = {
 
 export const expandedCatalog: CatalogQuestion[] = [
   ...animals, ...astronomy, ...games, ...general, ...geography, ...history, ...languages,
-  ...literature, ...movies, ...music, ...science, ...sports,
+  ...literature, ...movies, ...music, ...science, ...sports, ...accessibleSupplement,
 ];
