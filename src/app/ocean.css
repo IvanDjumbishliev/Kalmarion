@@ -111,10 +111,20 @@ dialog::backdrop { background: #040d15b9; }
 @keyframes buoy { 50% { transform: translateY(-9px) rotate(4deg); } }
 .pip-tail { transform-origin: 24% 53%; animation: tail-kick .65s steps(3, jump-end) infinite alternate; }
 .pip-fin { transform-origin: 52% 72%; animation: tail-kick .52s steps(3, jump-end) infinite alternate-reverse; }
+.pip-sprite[data-pose="idle"] .pip-tail { animation: pip-tail-drift 1.15s steps(3, jump-end) infinite alternate; }
+.pip-sprite[data-pose="idle"] .pip-fin { animation: pip-fin-flick 1.7s steps(2, jump-end) infinite alternate; }
+.pip-idle-body { transform-box: fill-box; transform-origin: center; animation: pip-breathe 2.8s steps(2, jump-end) infinite alternate; }
+.pip-antenna { transform-box: fill-box; transform-origin: 0 100%; animation: pip-antenna-sway 2.3s ease-in-out infinite alternate; }
+.pip-antenna-tip { animation: pip-tip-glow 1.9s steps(3, jump-end) infinite alternate; }
 .pip-eye { transform-origin: 68% 53%; animation: blink 5.2s steps(1) infinite; }
 .pip-sparks { animation: lantern-pulse .33s steps(3) infinite alternate; }
 .lantern-halo { animation: lantern-pulse 1.7s ease-in-out infinite alternate; }
 @keyframes tail-kick { to { transform: scaleY(.55) rotate(-17deg); } }
+@keyframes pip-tail-drift { to { transform: rotate(12deg) translateX(-1px); } }
+@keyframes pip-fin-flick { to { transform: translateY(1px) scaleY(.82); } }
+@keyframes pip-breathe { to { transform: scale(1.025, .99); } }
+@keyframes pip-antenna-sway { to { transform: rotate(-8deg); } }
+@keyframes pip-tip-glow { from { opacity: .58; } to { opacity: 1; } }
 @keyframes blink { 94% { transform: scaleY(.18); } 97% { transform: scaleY(1); } }
 @keyframes lantern-pulse { from { opacity: .43; } to { opacity: 1; } }
 .mascot-ripple { position: absolute; bottom: -.1rem; inset-inline: 8%; height: .3rem; background: #80dbc225; box-shadow: 0 .42rem 0 #80dbc216; }

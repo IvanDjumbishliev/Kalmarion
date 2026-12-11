@@ -63,8 +63,16 @@ const byColor = Object.entries(palette).map(([key, color]) => ({
 export function PipSprite({ pose = 'idle', label = true }: { pose?: 'idle' | 'swim' | 'descent' | 'celebrate'; label?: boolean }) {
   return <svg className="pip-sprite" viewBox="0 -2 29 26" data-pose={pose} shapeRendering="crispEdges"
     role={label ? 'img' : undefined} aria-label={label ? 'Pip' : undefined} aria-hidden={label ? undefined : true}>
-    {byColor.map(({ key, color, path }) => <path key={key} fill={color} d={path}
-      className={key === 'T' ? 'pip-tail' : key === 'F' ? 'pip-fin' : key === 'P' ? 'pip-eye' : undefined} />)}
+    <path d="M11 1V0h1v-1h1v-1h1v1h-1v1h-1v1h-1z" fill="#2c9188" className="pip-antenna" />
+    <path d="M12 -2h2v1h-2z" fill="#b5f2d0" className="pip-antenna-tip" />
+    <g className={pose === 'idle' ? 'pip-idle-body' : undefined}>
+      {byColor.filter(({ key }) => key !== 'T' && key !== 'F').map(({ key, color, path }) =>
+        <path key={key} fill={color} d={path} className={key === 'P' ? 'pip-eye' : undefined} />)}
+      <path d="M8 10h1v2H8z M7 13h2v1H7z M8 16h1v1H8z" fill="#1a716b" className="pip-gills" />
+      <path d="M19 8h2v1h-2z M21 9h1v1h-1z" fill="#a0e9c7" className="pip-scale-glint" />
+    </g>
+    {byColor.filter(({ key }) => key === 'T' || key === 'F').map(({ key, color, path }) =>
+      <path key={key} fill={color} d={path} className={key === 'T' ? 'pip-tail' : 'pip-fin'} />)}
     <path d="M16 -1h3v3h-3z" fill="#ffb663" className="lantern-halo" />
     <path d="M16 0h2v1h-2z" fill="#fff3ba" />
     {pose === 'celebrate' && <path d="M3 4h2v2H3z M23 1h2v2h-2z M26 19h2v2h-2z M5 21h2v2H5z" fill="#ffe086" className="pip-sparks" />}
