@@ -5,18 +5,37 @@ import { depthAt, metres, milestones, oceanZone, type Descent } from '../lib/dep
 
 const pixel = 3;
 const travel = .54;
-const palette: [number, number, number, number][] = [
-  [0, 9, 62, 67], [200, 8, 49, 56], [1000, 8, 32, 46], [2500, 12, 24, 45],
-  [4000, 16, 20, 38], [6000, 24, 17, 34], [7000, 28, 17, 29],
+const worldScale = travel / pixel;
+
+type Color = [number, number, number];
+type Shelf = [depth: number, left: number, right: number];
+
+const water: [number, Color][] = [
+  [-260, [40, 112, 106]], [0, [23, 71, 76]], [200, [14, 53, 65]],
+  [1000, [11, 33, 54]], [2500, [16, 29, 52]], [4000, [22, 23, 45]],
+  [6000, [37, 22, 45]], [7000, [25, 16, 32]],
 ];
 
-function waterAt(depth: number) {
-  const high = palette.findIndex(([limit]) => depth < limit);
-  if (high < 1) return palette.at(-1)!.slice(1);
-  const a = palette[high - 1];
-  const b = palette[high];
-  const blend = Math.max(0, (depth - a[0]) / (b[0] - a[0]));
-  return a.slice(1).map((value, i) => value + (b[i + 1] - value) * blend);
+// The shelves are keyed to the same depth coordinates as the discoveries.
+const shelves: Shelf[] = [
+  [-1700, .13, .17], [-250, .13, .09], [-120, .25, .055], [-40, .16, .075],
+  [90, .095, .11], [210, .055, .23], [330, .11, .26], [480, .16, .12],
+  [620, .19, .035], [900, .075, .05], [1180, .1, .055], [1520, .17, .11],
+  [1850, .07, .19], [2090, .13, .2], [2460, .045, .115], [2780, .055, .1],
+  [3180, .12, .035], [3440, .29, .06], [3770, .18, .085], [4000, .11, .155],
+  [4380, .055, .205], [4670, .08, .11], [5050, .11, .055], [5440, .16, .07],
+  [5760, .105, .225], [6170, .19, .175], [6520, .24, .12], [6850, .16, .24],
+  [7160, .3, .19], [7600, .36, .29], [9000, .36, .29],
+];
+
+function waterAt(depth: number): Color {
+  const high = water.findIndex(([limit]) => depth < limit);
+  if (high < 0) return water[water.length - 1][1];
+  if (high === 0) return water[0][1];
+  const [shallow, a] = water[high - 1];
+  const [deep, b] = water[high];
+  const t = (depth - shallow) / (deep - shallow);
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 }
 
 function noise(n: number) {
@@ -24,107 +43,182 @@ function noise(n: number) {
   return v - Math.floor(v);
 }
 
-const creatures = [
-  ['.....###..', '...######.', '##########', '.#..####..', '.....#....'],
-  ['......#......', '....#####....', '.###########.', '#######.#####', '...########..', '.....###.....', '......#......'],
-  ['...#####...', '..#######..', '.#########.', '###.#.#.###', '..#.#.#.#..', '..#...#.#..', '..#...#....'],
-  ['.......##.....', '.......#......', '...#..#####...', '.#######..###.', '##############', '..#########...', '.....##.......'],
-  ['..#...#..', '.###.###.', '..#####..', '.#######.', '#########', '..#.#.#..', '.#..#..#.'],
+const herring = ['.o.....', 'o..ooo.', '.oooooo', 'o..ooo.', '.o.....'];
+const jelly = [
+  '.....oooo.....', '...o*****oo...', '..o********o..', '.o**********o.',
+  '.oooooooooooo.', '...o.o..o.o...', '...o..o.o.o...', '....o.o..o....',
+  '....o..o.o....', '.....o...o....', '......o.......',
+];
+const squid = [
+  '........ooo..........', '......ooooooo........', '....ooooooooooo......',
+  '...oooooooooooooo....', '..ooooooo**ooooooo...', '....ooooooooooooo....',
+  '......ooo.ooo.ooo....', '.......oo..oo..oo....', '........oo..oo..oo...',
+  '.........oo..ooo.oo..', '...........o....o..o.',
+];
+const snailfish = [
+  '.......oooo..........', '.....ooooooooo.......', '....o**ooooooooo.....',
+  '...oooooooooooooo.ooo', '....oooooooooooooooo.', '......oooooooooo..ooo',
+  '........ooooo........', '.........oo..........',
 ];
 
-function creature(ctx: CanvasRenderingContext2D, shape: string[], x: number, y: number, scale: number) {
+function sprite(ctx: CanvasRenderingContext2D, shape: string[], x: number, y: number, scale: number, base: string, light = base) {
   shape.forEach((row, ry) => {
-    for (let rx = 0; rx < row.length; rx++) if (row[rx] === '#') {
+    for (let rx = 0; rx < row.length; rx++) if (row[rx] !== '.') {
+      ctx.fillStyle = row[rx] === '*' ? light : base;
       ctx.fillRect(Math.floor(x + rx * scale), Math.floor(y + ry * scale), scale, scale);
     }
   });
 }
 
-function wall(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number, layer: number, depth: number) {
-  const step = layer === 1 ? 3 : 6;
-  const base = width * (layer === 1 ? .16 : .10);
-  const offset = camera * (layer === 1 ? .6 : 1);
-  for (let y = -step; y < height; y += step) {
-    const grain = Math.floor((y + offset) / step);
-    for (let edge = 0; edge < 2; edge++) {
-      const phase = grain + edge * 230 + layer * 45;
-      const ridge = Math.sin(phase * .123) * base * .52 + Math.sin(phase * .039) * base * .34;
-      const count = Math.max(1, Math.floor(base + ridge + noise(phase) * step));
-      const x = edge ? width - count : 0;
-      const tint = Math.min(18, Math.floor(depth / 350));
-      ctx.fillStyle = layer === 1 ? `rgba(${2 + tint},25,31,.49)` : 'rgba(2,12,20,.91)';
-      ctx.fillRect(x, y, count, step + 1);
-      const lip = edge ? x : count - step;
-      ctx.fillStyle = layer === 1 ? 'rgba(80,177,150,.13)' : 'rgba(111,199,172,.17)';
-      ctx.fillRect(lip, y, step, Math.max(1, step - 1));
-      if (noise(phase + 2.4) > .84) {
-        ctx.fillStyle = depth > 3900 ? '#ba6b7c' : '#479786';
-        ctx.globalAlpha = .45;
-        ctx.fillRect(Math.round(edge ? x + count * .24 : count * .72), y + 1, step, 1);
-        ctx.globalAlpha = 1;
+function shelfEdge(depth: number, side: 0 | 1, distant: boolean) {
+  const z = depth + (distant ? 92 - side * 199 : 0);
+  const high = shelves.findIndex(([limit]) => z < limit);
+  if (high <= 0) return shelves[high === 0 ? 0 : shelves.length - 1][side + 1];
+  const [from, ...top] = shelves[high - 1];
+  const [to, ...bottom] = shelves[high];
+  const t = (z - from) / (to - from);
+  const strata = Math.floor(z / (depth > 4000 ? 54 : 31));
+  const fracture = noise(strata + 122 * side) * .022 + noise(Math.floor(strata / 3) + side) * .034;
+  return top[side] + (bottom[side] - top[side]) * t + fracture + (distant ? .065 : 0);
+}
+
+function strata(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number, distant: boolean) {
+  const step = distant ? 4 : 3;
+  const start = Math.floor(camera / step) * step;
+  for (let worldY = start; worldY < camera + height; worldY += step) {
+    const y = Math.floor(worldY - camera);
+    const depth = worldY / worldScale;
+    const deep = depth >= 4000;
+    for (const side of [0, 1] as const) {
+      const size = Math.floor(width * shelfEdge(depth, side, distant));
+      const x = side === 0 ? 0 : width - size;
+      const lip = side === 0 ? size : x;
+      ctx.fillStyle = distant ? (deep ? '#2b2640' : '#1a4550') : (deep ? '#101019' : '#071e29');
+      ctx.fillRect(x, y, size, step);
+      const vein = Math.floor(worldY / (deep ? 12 : 10)) + side * 411;
+      if (noise(vein) < .64) continue;
+      const facet = Math.max(2, Math.floor(size * (.08 + noise(vein + 3) * .36)));
+      ctx.fillStyle = distant ? (deep ? '#44344b' : '#265962') : (deep ? '#322433' : '#164053');
+      ctx.fillRect(side === 0 ? lip - facet : lip, y, facet, step);
+      if (noise(vein + 60) > .72) {
+        const seam = Math.floor(size * noise(vein + 20) * .55);
+        ctx.fillStyle = deep ? '#6d4a54' : '#357467';
+        ctx.fillRect(side === 0 ? lip - seam - 2 : lip + seam, y, 2, 1);
       }
     }
   }
 }
 
-function terrain(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number, time: number, anchor: number, depth: number) {
-  for (let index = Math.floor((camera - anchor) / 37) - 1; index < Math.ceil((camera + height - anchor) / 37) + 1; index++) {
-    const location = index * 37 + anchor - camera;
-    if (depth < 850) {
-      for (let edge = 0; edge < 2; edge++) {
-        const seed = index * 7 + edge * 331;
-        const x = edge ? width - (8 + noise(seed) * width * .16) : 8 + noise(seed) * width * .16;
-        const length = 11 + noise(seed + 12) * 22;
-        for (let segment = 0; segment < length; segment += 3) {
-          const sway = Math.sin(segment * .24 + time * .002 + index) * segment * .20;
-          const y = Math.floor(location - segment);
-          const center = Math.floor(x + sway);
-          ctx.fillStyle = segment % 6 === 0 ? '#387d6c' : '#265d59';
-          ctx.globalAlpha = .71;
-          ctx.fillRect(center - 1, y, 3, 4);
-          if (segment % 6 === 0) ctx.fillRect(center - (index % 2 ? 5 : 1), y, 7, 2);
-          ctx.globalAlpha = 1;
-        }
+function kelp(ctx: CanvasRenderingContext2D, x: number, y: number, length: number, seed: number, time: number) {
+  for (let dy = 0; dy < length; dy += 2) {
+    const bend = Math.floor(Math.sin(dy / 15 + seed + time * .0014) * dy * .14);
+    ctx.fillStyle = '#0c4851';
+    ctx.fillRect(x + bend, y - dy, 2, 2);
+    if (dy % 8 === 4) {
+      const leaf = 4 + Math.floor(noise(seed + dy) * 7);
+      const left = dy % 16 === 4;
+      ctx.fillStyle = dy % 16 === 4 ? '#277267' : '#1b5b59';
+      for (let offset = 0; offset < leaf; offset += 2) {
+        ctx.fillRect(x + bend + (left ? -offset : offset), y - dy - Math.floor(offset / 2), 3, 2);
       }
     }
-    const species = depth < 200 ? index % 4 === 0 ? 1 : 0 : depth < 1000 ? 2 : depth < 4000 ? 3 : 4;
-    const shape = creatures[species];
-    const x = ((noise(index + 300) * width + time * (.003 + noise(index) * .007)) % (width + 54)) - 25;
-    ctx.fillStyle = ['#9fd8b6', '#53b5ac', '#8ddcd8', '#877dde', '#cb8492'][species];
-    ctx.globalAlpha = .2 + noise(index) * .25;
-    creature(ctx, shape, x, location + Math.sin(time / 650 + index) * 3, 1 + Number(index % 5 === 0));
-    if (species === 0) {
-      creature(ctx, shape, x - 14, location + 5, 1);
-      creature(ctx, shape, x - 24, location - 2, 1);
+  }
+}
+
+function polyps(ctx: CanvasRenderingContext2D, x: number, y: number, seed: number, deep: boolean) {
+  for (let branch = -2; branch <= 2; branch++) {
+    const size = 5 + Math.floor(noise(seed + branch) * 12);
+    const end = x + branch * 3;
+    ctx.fillStyle = deep ? '#6d4b68' : '#786d59';
+    ctx.fillRect(x - 2, y - 4, 5, 3);
+    ctx.fillRect(end, y - size, 1, size - 2);
+    ctx.fillStyle = deep ? '#ad7094' : '#ce9e71';
+    ctx.fillRect(end - 1, y - size, 3, 2);
+    if (size > 11) ctx.fillRect(end + 1, y - size + 4, 2, 1);
+  }
+}
+
+function ecology(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number, time: number) {
+  const spacing = 42;
+  const start = Math.floor((camera - 40) / spacing);
+  const end = Math.ceil((camera + height + 40) / spacing);
+  for (let cell = start; cell < end; cell++) {
+    const worldY = cell * spacing + noise(cell + 17) * 13;
+    const depth = worldY / worldScale;
+    const y = Math.floor(worldY - camera);
+    const side = (cell % 2 + 2) % 2 as 0 | 1;
+    const edge = Math.floor(width * shelfEdge(depth, side, false));
+    const shore = side === 0 ? edge + 4 : width - edge - 5;
+    if (depth < 650) {
+      for (let stem = 0; stem < 3; stem++) {
+        const x = shore + (side === 0 ? stem * 5 : -stem * 5);
+        kelp(ctx, x, y, Math.round(14 + noise(cell + stem) * 31), cell + stem, time);
+      }
+    } else if (noise(cell + 480) > .32) {
+      polyps(ctx, shore, y, cell, depth >= 3200);
+    }
+
+    const drift = noise(cell) * (width + 58) + time * (.0025 + noise(cell + 69) * .006);
+    const x = drift % (width + 58) - 25;
+    const sway = Math.sin(time / 970 + cell) * 3;
+    if (depth < 200) {
+      ctx.globalAlpha = .68;
+      const count = noise(cell + 31) > .6 ? 6 : 3;
+      for (let fish = 0; fish < count; fish++) {
+        sprite(ctx, herring, x + fish * 7, y + sway + noise(cell + fish + 1) * 15, 1, '#163b45');
+      }
+    } else if (depth < 1750 && cell % 2 === 0) {
+      ctx.globalAlpha = .56;
+      sprite(ctx, jelly, x, y + sway, 1, '#3a7d95', '#83b9bc');
+    } else if (depth >= 1750 && depth < 5500 && cell % 3 === 0) {
+      ctx.globalAlpha = .6;
+      sprite(ctx, squid, x, y + sway, width > 200 ? 2 : 1, '#383654', '#8a769b');
+    } else if (depth >= 5500 && cell % 2 === 0) {
+      ctx.globalAlpha = .67;
+      sprite(ctx, snailfish, x, y + sway, 1, '#5d3c59', '#aa6d87');
     }
     ctx.globalAlpha = 1;
   }
 }
 
-function drawWorld(ctx: CanvasRenderingContext2D, width: number, height: number, depth: number, time: number, anchor: number) {
-  const camera = depth * travel / pixel;
+function entrance(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number, time: number) {
+  // The lens of refracted light sits above the sunlit shelf and moves out of view on descent.
   for (let y = 0; y < height; y += 3) {
-    const water = waterAt(Math.max(0, depth + (y - anchor) * pixel / travel));
-    const exposure = Math.max(0, 1 - y / height) * Math.max(0, 1 - depth / 1250);
-    ctx.fillStyle = `rgb(${Math.round(water[0] + exposure * 6)},${Math.round(water[1] + exposure * 26)},${Math.round(water[2] + exposure * 23)})`;
-    ctx.fillRect(0, y, width, 3);
-  }
-  if (depth < 1400) {
-    ctx.fillStyle = `rgba(156,218,153,${.11 * (1 - depth / 1400)})`;
-    for (let beam = 0; beam < 5; beam++) {
-      const top = width * (.12 + beam * .17) + Math.sin(time / 1700 + beam) * 7;
-      for (let y = 0; y < height * .8; y += 5) ctx.fillRect(Math.floor(top + y * .21), y, 2 + Math.floor(y * .08), 5);
+    const z = camera + y;
+    const light = Math.max(0, 1 - (z + 38) / 113);
+    if (light === 0) break;
+    const bend = z * .49;
+    const center = width * .4 + bend;
+    const spread = width * .24 + Math.max(0, z) * .42;
+    ctx.fillStyle = `rgba(147,223,174,${Math.min(.18, light * .18)})`;
+    ctx.fillRect(Math.floor(center - spread), y, Math.ceil(spread * 2), 3);
+    ctx.fillStyle = `rgba(188,233,188,${Math.min(.21, light * .18)})`;
+    ctx.fillRect(Math.floor(center - spread * .62), y, Math.ceil(spread * 1.16), 3);
+    for (let ray = 0; ray < 4; ray++) {
+      const shimmer = Math.sin(time / 1300 + ray + z / 45) * 3;
+      const x = center + spread * (-.55 + ray * .32) + shimmer;
+      ctx.fillRect(Math.floor(x), y, 2 + ray, 3);
     }
   }
-  wall(ctx, width, height, camera, 1, depth);
-  terrain(ctx, width, height, camera, time, anchor, depth);
-  wall(ctx, width, height, camera, 2, depth);
-  for (let i = 0; i < 145; i++) {
+}
+
+function drawWorld(ctx: CanvasRenderingContext2D, width: number, height: number, depth: number, time: number, anchor: number) {
+  const camera = depth * worldScale - anchor;
+  for (let y = 0; y < height; y += 3) {
+    const [red, green, blue] = waterAt((camera + y) / worldScale);
+    ctx.fillStyle = `rgb(${Math.round(red)},${Math.round(green)},${Math.round(blue)})`;
+    ctx.fillRect(0, y, width, 3);
+  }
+  entrance(ctx, width, height, camera, time);
+  strata(ctx, width, height, camera * .82, true);
+  ecology(ctx, width, height, camera, time);
+  strata(ctx, width, height, camera, false);
+  for (let i = 0; i < Math.min(115, 24 + width / 4); i++) {
     const x = (noise(i * 3) * width + Math.sin(time / 1550 + i) * 5 + width) % width;
     const cycle = noise(i + 600) * height - camera * (1 + noise(i + 60) * .3) - time * (.003 + noise(i) * .013);
     const y = (cycle % height + height) % height;
-    ctx.fillStyle = i % 9 === 0 ? 'rgba(200,254,217,.49)' : 'rgba(159,222,210,.23)';
-    ctx.fillRect(Math.floor(x), Math.floor(y), i % 14 === 0 ? 2 : 1, i % 9 === 0 ? 2 : 1);
+    ctx.fillStyle = i % 9 === 0 ? '#c8fed969' : '#9fded233';
+    ctx.fillRect(Math.floor(x), Math.floor(y), i % 14 === 0 ? 2 : 1, 1);
   }
 }
 
