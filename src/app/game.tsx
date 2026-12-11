@@ -17,6 +17,8 @@ import { challengeNumber, TIERS, rarityFor } from '../lib/scoring';
 import type { DiveView, Mode } from '../lib/dives';
 
 type DiveSequence = Descent & { round: DiveView['results'][number] };
+type ExplorerAnswer = { canonical: string; points: DiveView['results'][number]['points']; fact: string | null; aliases: string[]; uncharted: boolean };
+type ExplorerState = { status: 'loading' | 'ready' | 'error'; answers: ExplorerAnswer[] };
 
 interface Profile {
   today: string;
@@ -72,6 +74,10 @@ export function Game() {
   const [textScale, setTextScale] = useState('normal');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [answerExplorers, setAnswerExplorers] = useState<Record<string, ExplorerState>>({});
+  const [explorerQueries, setExplorerQueries] = useState<Record<string, string>>({});
+  const [explorerTiers, setExplorerTiers] = useState<Record<string, string>>({});
+  const [explorerSorts, setExplorerSorts] = useState<Record<string, 'high' | 'low'>>({});
   const [reviewLast, setReviewLast] = useState(false);
   const [busy, setBusy] = useState(false);
   const [reduced, setReduced] = useState(false);
@@ -86,6 +92,8 @@ export function Game() {
   const outgoingDrafts = useRef(Promise.resolve());
   const queuedDraft = useRef<{ action: string; id: string; roundId: string; answer: string } | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const explorerRequests = useRef(new Set<string>());
+  const explorerGeneration = useRef(0);
 
   function flushDraft() {
     if (draftTimer.current) clearTimeout(draftTimer.current);
@@ -311,6 +319,12 @@ export function Game() {
 
   function play(mode: Mode, pack?: string, date?: string) {
     localStorage.removeItem(pendingDraftKey);
+    explorerGeneration.current++;
+    explorerRequests.current.clear();
+    setAnswerExplorers({});
+    setExplorerQueries({});
+    setExplorerTiers({});
+    setExplorerSorts({});
     prepareAudio(audioRef.current);
     cue('start', audioRef.current);
     setNotice('');
@@ -349,7 +363,32 @@ export function Game() {
   });
   const score = game?.score ?? 0;
   const currentTitle = game?.pack ?? (game ? modes[game.mode as Mode] : '');
-  const summary = game && `ABYSSIQ — ${currentTitle}${game.day ? ' #' + challengeNumber(game.day) : ''}\n\n🌊 ${score}/700\n${game.results.map((result) => rarityFor(result.points, result.scoringVersion).symbol).join(' ')}\n\nDepth: ${oceanZone(score * metresPerPoint)}\n\nThink rarer. Dive deeper.`;
+  const summary = game && `ABYSSIQ — ${currentTitle}${game.day ? ' #' + challengeNumber(game.day) : ''}\n\n🌊 ${score}/700\n${game.results.map((result) => rarityFor(result.points, result.scoringVersion).symbol).join(' ')}\n\nDepth: ${metres.format(score * metresPerPoint)} m · ${oceanZone(score * metresPerPoint)}\n\nThink rarer. Dive deeper.`;
+  const reportHistory = game?.results.map((result, index) => ({
+    result,
+    depth: game.results.slice(0, index + 1).reduce((total, round) => total + round.points * metresPerPoint, 0),
+  })) ?? [];
+
+  function loadAnswerExplorer(roundId: string, retry = false) {
+    if (!game?.completed || (!retry && (answerExplorers[roundId] || explorerRequests.current.has(roundId)))) return;
+    const generation = explorerGeneration.current;
+    explorerRequests.current.add(roundId);
+    setAnswerExplorers((current) => ({ ...current, [roundId]: { status: 'loading', answers: current[roundId]?.answers ?? [] } }));
+    void fetch('/api/dive', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'explore', id: game.id, roundId }),
+    }).then(async (response) => {
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? 'The answer pool could not be loaded.');
+      if (generation === explorerGeneration.current) {
+        setAnswerExplorers((current) => ({ ...current, [roundId]: { status: 'ready', answers: data.answers as ExplorerAnswer[] } }));
+      }
+    }).catch(() => {
+      if (generation === explorerGeneration.current) {
+        setAnswerExplorers((current) => ({ ...current, [roundId]: { status: 'error', answers: [] } }));
+      }
+    }).finally(() => explorerRequests.current.delete(roundId));
+  }
 
   async function share(native: boolean) {
     if (!summary) return;
@@ -409,7 +448,7 @@ export function Game() {
         </div>
       </section>}
       {page === 'game' && game && <>
-        <div className="dive-hud" aria-label="Mode and total score">
+        <div className={`dive-hud${game.completed && !reviewLast && !round ? ' report-hud' : ''}`} aria-label="Mode and total score">
           <span>{currentTitle}</span>
           <strong>{Math.round(visibleDepth / metresPerPoint)} <small>/ 700</small></strong>
         </div>
@@ -481,15 +520,72 @@ export function Game() {
                 <button onClick={() => void share(false)}>Copy results</button>
                 <button type="button" onClick={menu}>Return to Menu</button>
                 </div>
-                <section className="report-log" aria-label="Answer log">
-                  <p className="eyebrow">Answer log</p>
-                  {game.results.map((result, index) => <details key={result.id}>
-                    <summary><span>{String(index + 1).padStart(2, '0')} · {rarityFor(result.points, result.scoringVersion).name}</span><strong>{result.points} pts</strong><small>{result.prompt}</small></summary>
-                    <p>{result.submitted || 'No answer'} · {rarityFor(result.points, result.scoringVersion).name}</p>
-                    <p>Uncharted: {result.uncharted}</p>
-                    {result.examples.length > 0 && <p>Also accepted: {result.examples.join(', ')}</p>}
-                    {result.fact && <p>{result.fact}</p>}
-                  </details>)}
+                <section className="report-log" aria-label="Dive history and accepted answers">
+                  <p className="eyebrow">Depth trail · open a stop to explore accepted answers</p>
+                  <ol className="report-history">
+                    {reportHistory.map(({ result, depth }, index) => {
+                      const tier = rarityFor(result.points, result.scoringVersion);
+                      const explorer = answerExplorers[result.id];
+                      const query = explorerQueries[result.id] ?? '';
+                      const selectedTier = explorerTiers[result.id] ?? 'all';
+                      const sort = explorerSorts[result.id] ?? 'high';
+                      const rarityOptions = [...new Set(Object.keys(TIERS).map(Number).filter((points) => points > 0)
+                        .map((points) => rarityFor(points as DiveView['results'][number]['points'], result.scoringVersion).name))];
+                      const visibleAnswers = explorer?.answers.filter((answer) =>
+                        (selectedTier === 'all' || rarityFor(answer.points, result.scoringVersion).name === selectedTier) &&
+                        `${answer.canonical} ${answer.aliases.join(' ')} ${answer.fact ?? ''}`.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+                        .sort((a, b) => (sort === 'high' ? b.points - a.points : a.points - b.points) || a.canonical.localeCompare(b.canonical));
+                      return <li key={result.id} className="report-stop" style={{ '--stop-color': tier.color } as React.CSSProperties}>
+                        <details onToggle={(event) => { if (event.currentTarget.open) loadAnswerExplorer(result.id); }}>
+                          <summary>
+                            <span className="report-stop-number">{String(index + 1).padStart(2, '0')}</span>
+                            <strong className="report-stop-answer">{(result.canonical ?? result.submitted) || 'No answer submitted'}</strong>
+                            <span className="report-stop-depth">{metres.format(depth)} m</span>
+                            <small className="report-stop-tier">{tier.name} · {result.points} pts</small>
+                          </summary>
+                          <div className="answer-explorer">
+                            <p className="answer-explorer-prompt">{result.prompt}</p>
+                            <p>Submitted: <strong>{result.submitted || 'No answer submitted'}</strong>
+                              {result.canonical && result.canonical !== result.submitted && <> · accepted as <strong>{result.canonical}</strong></>}</p>
+                            {explorer?.status === 'loading' && <p role="status">Sounding the answer pool…</p>}
+                            {explorer?.status === 'error' && <p role="alert">Could not load accepted answers. <button type="button" onClick={() => loadAnswerExplorer(result.id, true)}>Try again</button></p>}
+                            {explorer?.status === 'ready' && <>
+                              <div className="answer-explorer-controls">
+                                <label>Search accepted answers
+                                  <input type="search" value={query} onChange={(event) => setExplorerQueries((current) => ({ ...current, [result.id]: event.target.value }))} />
+                                </label>
+                                <label>Rarity
+                                  <select value={selectedTier} onChange={(event) => setExplorerTiers((current) => ({ ...current, [result.id]: event.target.value }))}>
+                                    <option value="all">All rarities</option>
+                                    {rarityOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+                                  </select>
+                                </label>
+                                <label>Sort by points
+                                  <select value={sort} onChange={(event) => setExplorerSorts((current) => ({ ...current, [result.id]: event.target.value as 'high' | 'low' }))}>
+                                    <option value="high">Highest first</option><option value="low">Lowest first</option>
+                                  </select>
+                                </label>
+                              </div>
+                              {result.submitted && !result.canonical && <p className="answer-explorer-own">Your answer “{result.submitted}” was not in the accepted pool.</p>}
+                              <p className="answer-explorer-count">{visibleAnswers?.length ?? 0} accepted answers</p>
+                              <ul className="answer-explorer-list">
+                                {visibleAnswers?.map((answer) => <li key={answer.canonical} data-own-answer={answer.canonical === result.canonical} data-uncharted={answer.uncharted}>
+                                  <div className="answer-explorer-entry">
+                                    <strong>{answer.canonical}</strong>
+                                    <span>{rarityFor(answer.points, result.scoringVersion).name} · {answer.points} pts</span>
+                                  </div>
+                                  {answer.canonical === result.canonical && <small className="answer-tag">Your answer</small>}
+                                  {answer.uncharted && <small className="answer-tag uncharted-tag">Uncharted answer</small>}
+                                  {answer.fact && <p className="answer-fact">{answer.fact}</p>}
+                                </li>)}
+                              </ul>
+                              {visibleAnswers?.length === 0 && <p>No accepted answers match these filters.</p>}
+                            </>}
+                          </div>
+                        </details>
+                      </li>;
+                    })}
+                  </ol>
                 </section>
               </div>
             </> : null)}

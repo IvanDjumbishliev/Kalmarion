@@ -51,6 +51,26 @@ export type AnswerFeedback = 'spelling_hint' | 'ambiguous' | 'rejected';
 export type DiveView = ReturnType<typeof publicDive> & { answerFeedback?: AnswerFeedback };
 export type Mode = 'endless' | 'daily' | 'archive' | 'expedition';
 
+export async function completedAnswerPool(player: string, diveId: string, roundId: string) {
+  const dive = await db.dive.findFirst({
+    where: { id: diveId, playerId: player, completedAt: { not: null } },
+    select: { id: true },
+  });
+  if (!dive) throw new DiveError('Dive report not found.', 404);
+  const round = await db.round.findFirst({
+    where: { id: roundId, diveId: dive.id, points: { not: null } },
+    include: { version: { include: { answers: { include: { aliases: true } } } } },
+  });
+  if (!round) throw new DiveError('Completed question not found.', 404);
+  return {
+    roundId: round.id,
+    answers: round.version.answers.map((answer) => ({
+      canonical: answer.canonical, points: answer.points, fact: answer.fact,
+      aliases: answer.aliases.map((alias) => alias.normalized), uncharted: answer.points === 100,
+    })),
+  };
+}
+
 export async function dailyQuestions(day: string) {
   const existing = await db.daily.findUnique({
     where: { day }, include: { questions: { orderBy: { position: 'asc' } } },
