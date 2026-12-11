@@ -1,5 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { expandedCatalog } from './catalog';
+import sportsNameCorrections from './catalog/sports-name-corrections.json';
 import { starterCatalog } from './catalog/starter';
 import { currentAward } from './catalog/scoring-edition';
 import { validateCatalog } from './catalog/validate';
@@ -19,6 +20,7 @@ async function seed() {
     ...starterCatalog.map(({ id }) => id), 'dex-gen-1', 'dex-type-poison',
     'dex-ability-poison-point', 'dex-ability-rivalry',
     'dex-gen-2', 'dex-gen-3', 'oscar-best-picture-1990', 'nobel-physics-1920',
+    ...Object.keys(sportsNameCorrections.questions),
   ]);
   for (const item of bank) {
     const { id, prompt, sources, answers, ...metadata } = item;

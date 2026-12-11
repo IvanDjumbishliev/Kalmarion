@@ -14,6 +14,7 @@ bank = defaultdict(list)
 rarity_editorial = json.loads((output / "rarity-overrides.json").read_text())
 rarity_overrides = rarity_editorial["questions"]
 legacy_uncharted = json.loads((output / "legacy-uncharted.json").read_text())["questions"]
+olympic_name_corrections = json.loads((output / "sports-name-corrections.json").read_text())["questions"]
 
 # Keep the other answers' published tiers when removing the ineligible Vatican City.
 # Give the two Nidoran species equal credit where the original rank split the pair.
@@ -228,11 +229,21 @@ for event in events:
     if not sport or selected_sports[sport] >= 7 or re.search(r"Relay|Team|Doubles|Pairs|Four|Eight|Pair|Quadruple", event):
         continue
     label = event.removeprefix(sport + " ")
-    answers = [[name, re.sub(r"\s*\([^)]*\)", "", name)] for name in sorted(
-        golds[event], key=lambda name: (-sport_counts[name], name))]
+    key = "olympic-gold-" + slug(event)
+    corrections = olympic_name_corrections.get(key, {})
+    answers = []
+    correction_refs = []
+    for name in sorted(golds[event], key=lambda name: (-sport_counts[name], name)):
+        correction = corrections.get(name)
+        if correction:
+            answers.append([correction["canonical"], *correction["aliases"]])
+            correction_refs.append(correction["source"])
+        else:
+            answers.append([name, re.sub(r"\s*\([^)]*\)", "", name)])
     before = len(bank["Sports"])
-    add("Sports", "Olympic champions", "olympic-gold-" + slug(event),
-        f'Who won Olympic gold in {label} ({sport}) from 1924 through 2016?', answers, olympic_refs, minimum=7)
+    add("Sports", "Olympic champions", key,
+        f'Who won Olympic gold in {label} ({sport}) from 1924 through 2016?', answers,
+        list(dict.fromkeys([*olympic_refs, *correction_refs])), minimum=7)
     selected_sports[sport] += len(bank["Sports"]) - before
     if sum(selected_sports.values()) == 112:
         break
