@@ -95,8 +95,16 @@ dialog::backdrop { background: #040d15b9; }
 }
 .title-lockup { width: min(78vw, 36rem); }
 .game-title { margin: 0; }
-.game-title svg { width: 100%; filter: drop-shadow(0 5px 0 #071f27) drop-shadow(0 0 23px #50d69d42); }
-.title-lockup p { color: #c5ebd4; font: 700 clamp(.64rem, 2.4vw, .93rem) var(--type-console); letter-spacing: .29em; text-transform: uppercase; }
+.game-title svg { display: block; width: 100%; filter: drop-shadow(0 0 18px #50d69d35); }
+.title-lockup p {
+  display: flex; align-items: center; justify-content: center; gap: .75rem; margin: .45rem 0 0;
+  color: #c5ebd4; font: 700 clamp(.64rem, 2.4vw, .93rem) var(--type-console);
+  letter-spacing: .24em; text-transform: uppercase;
+}
+.title-lockup p::before, .title-lockup p::after {
+  content: ""; width: 1.15rem; height: .22rem; background: var(--cyan);
+  box-shadow: .2rem .2rem 0 #124b4a; opacity: .8;
+}
 .title-mascot { position: relative; width: clamp(7rem, 26vw, 14rem); margin-block: .05rem; }
 .pip-sprite, .pixel-creature { width: 100%; display: block; image-rendering: pixelated; }
 .title-mascot > svg, .title-mascot > .pixel-creature { filter: drop-shadow(0 0 12px #90e7a97d); animation: buoy 3.9s ease-in-out infinite; }
@@ -110,8 +118,12 @@ dialog::backdrop { background: #040d15b9; }
 @keyframes blink { 94% { transform: scaleY(.18); } 97% { transform: scaleY(1); } }
 @keyframes lantern-pulse { from { opacity: .43; } to { opacity: 1; } }
 .mascot-ripple { position: absolute; bottom: -.1rem; inset-inline: 8%; height: .3rem; background: #80dbc225; box-shadow: 0 .42rem 0 #80dbc216; }
-.title-actions { display: grid; justify-items: stretch; gap: .48rem; width: min(93%, 24rem); }
-.dive-action { text-transform: uppercase; letter-spacing: .08em; min-height: 3rem; font-weight: 750; background: #09292eeb; }
+.title-actions { display: grid; justify-items: stretch; gap: .58rem; width: min(93%, 22rem); }
+.dive-action {
+  text-transform: uppercase; letter-spacing: .08em; min-height: 3rem; font-weight: 750;
+  background: #09292eeb; box-shadow: 0 3px #03151a;
+}
+.dive-action.primary { box-shadow: 0 4px #0a5147; }
 .dive-action span { color: var(--gold); margin-right: .25rem; }
 .dive-action.primary span { color: #1c5e52; }
 .daily-meta { margin: .35rem 0 0; color: var(--muted); font-size: .72rem; }

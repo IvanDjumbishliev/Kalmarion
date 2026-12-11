@@ -7,15 +7,21 @@ const letters: Record<string, string[]> = {
   Q: ['01110','11011','11011','11011','11011','01110','00011'],
 };
 
-const word = [...'ABYSSIQ'].map((letter, index) => letters[letter].flatMap((column, y) =>
-  [...column].map((cell, x) => cell === '1' ? `M${index * 6 + x} ${y}h1v1h-1z` : '')).join(''));
+const glyphPath = (letter: string, index: number, rows = letters[letter]) => rows.flatMap((row, y) =>
+  [...row].map((cell, x) => cell === '1' ? `M${index * 6 + x} ${y}h1v1h-1z` : '')).join('');
+const glyphs = [...'ABYSSIQ'].map((letter, index) => glyphPath(letter, index));
+const highlights = [...'ABYSSIQ'].map((letter, index) => glyphPath(letter, index, letters[letter].slice(0, 2)));
+const word = glyphs.join('');
 
 export function TitleMark() {
   return <h1 className="game-title" aria-label="AbyssIQ">
-    <svg viewBox="-1 -1 43 10" shapeRendering="crispEdges" aria-hidden="true">
-      <path d={word.join('')} fill="#063c43" transform="translate(0 1)" />
-      <path d={word.slice(0, 5).join('')} fill="#d9ffe5" />
-      <path d={word.slice(5).join('')} fill="#ffc76c" />
+    <svg viewBox="-1 -1 43 12" shapeRendering="crispEdges" aria-hidden="true">
+      <path d={word} fill="#052c35" transform="translate(0 2)" />
+      <path d={word} fill="#0a4a50" transform="translate(0 1)" />
+      <path d={glyphs.slice(0, 5).join('')} fill="#bdeed4" />
+      <path d={glyphs.slice(5).join('')} fill="#f2bd61" />
+      <path d={highlights.slice(0, 5).join('')} fill="#efffea" />
+      <path d={highlights.slice(5).join('')} fill="#ffe1a0" />
     </svg>
   </h1>;
 }
