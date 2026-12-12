@@ -93,22 +93,34 @@ export function Game() {
   const continueField = useRef<HTMLButtonElement>(null);
   const failedCommand = useRef<object | null>(null);
   const longestSeen = useRef<number | null>(null);
-  const outgoingDrafts = useRef(Promise.resolve());
+  const draftInFlight = useRef(false);
   const draftVersion = useRef(0);
   const queuedDraft = useRef<{ action: string; id: string; roundId: string; answer: string; draftVersion: number } | null>(null);
   const draftTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const draftQueuedAt = useRef(0);
   const explorerRequests = useRef(new Set<string>());
   const explorerGeneration = useRef(0);
 
-  function flushDraft() {
+  function scheduleDraftFlush(delay?: number) {
     if (draftTimer.current) clearTimeout(draftTimer.current);
+    if (!draftQueuedAt.current) draftQueuedAt.current = Date.now();
+    const remaining = Math.max(0, 1_600 - (Date.now() - draftQueuedAt.current));
+    draftTimer.current = setTimeout(() => void flushDraft(), delay ?? Math.min(450, remaining));
+  }
+
+  function flushDraft(): Promise<void> {
+    if (draftTimer.current) clearTimeout(draftTimer.current);
+    draftTimer.current = null;
+    if (draftInFlight.current) return Promise.resolve();
     const command = queuedDraft.current;
     queuedDraft.current = null;
-    if (command) {
-      outgoingDrafts.current = outgoingDrafts.current.then(async () => { await send(command); })
-        .catch(() => undefined);
-    }
-    return outgoingDrafts.current;
+    draftQueuedAt.current = 0;
+    if (!command) return Promise.resolve();
+    draftInFlight.current = true;
+    return send(command).then(() => undefined).catch(() => undefined).finally(() => {
+      draftInFlight.current = false;
+      if (queuedDraft.current && !draftTimer.current) scheduleDraftFlush(0);
+    });
   }
 
   async function send(command: object) {
@@ -265,9 +277,13 @@ export function Game() {
             { id?: string; roundId?: string; answer?: string; draftVersion?: number } | null;
           if (pending?.id === active && pending.roundId === state.active?.id && typeof pending.answer === 'string') {
             draftVersion.current = Math.max(draftVersion.current, pending.draftVersion ?? 0) + 1;
-            state = await send({ action: 'draft', id: active, roundId: pending.roundId, answer: pending.answer,
+            const draftState = await send({ action: 'draft', id: active, roundId: pending.roundId, answer: pending.answer,
               draftVersion: draftVersion.current });
-            if (state.active?.draft !== pending.answer) localStorage.removeItem(pendingDraftKey);
+            if (draftState.id === active) state = draftState;
+            else if (draftState.active?.draft === pending.answer && state.active) {
+              state = { ...state, active: { ...state.active, draft: pending.answer,
+                draftVersion: draftState.active.draftVersion ?? state.active.draftVersion } };
+            } else localStorage.removeItem(pendingDraftKey);
           }
           if (!state.active || pending?.roundId !== state.active.id) localStorage.removeItem(pendingDraftKey);
         } catch { /* Invalid local drafts never replace the server's saved answer. */ }
@@ -356,8 +372,7 @@ export function Game() {
     const version = ++draftVersion.current;
     localStorage.setItem(pendingDraftKey, JSON.stringify({ id: game.id, roundId: round.id, answer: value, draftVersion: version }));
     queuedDraft.current = { action: 'draft', id: game.id, roundId: round.id, answer: value, draftVersion: version };
-    if (draftTimer.current) clearTimeout(draftTimer.current);
-    draftTimer.current = setTimeout(() => void flushDraft(), seconds <= 2 ? 0 : 125);
+    scheduleDraftFlush(seconds <= 2 ? 0 : undefined);
   }
 
   function updateAudio(settings: AudioSettings) {
@@ -389,7 +404,9 @@ export function Game() {
       prepareAudio(audioRef.current);
       cue('submit', audioRef.current);
       if (draftTimer.current) clearTimeout(draftTimer.current);
+      draftTimer.current = null;
       queuedDraft.current = null;
+      draftQueuedAt.current = 0;
       const version = ++draftVersion.current;
       localStorage.removeItem(pendingDraftKey);
       void act({ action: 'submit', id: game.id, roundId: round.id, answer, draftVersion: version });
@@ -545,9 +562,15 @@ export function Game() {
                     ? 'That answer is ambiguous. Try a more specific answer.' : 'Answer not recognized. Try another answer.'}</p>}
                 <div className="buttons">
                   <button className="primary" disabled={busy || !answer.trim() || !seconds}>Submit</button>
-                  <button type="button" className="skip-action" disabled={busy} onClick={() => void act(seconds
-                    ? { action: 'skip', id: game.id, roundId: round.id }
-                    : { action: 'resume', id: game.id })}>{seconds ? 'Skip' : 'Check result'}</button>
+                  <button type="button" className="skip-action" disabled={busy} onClick={() => {
+                    if (draftTimer.current) clearTimeout(draftTimer.current);
+                    draftTimer.current = null;
+                    queuedDraft.current = null;
+                    draftQueuedAt.current = 0;
+                    localStorage.removeItem(pendingDraftKey);
+                    void act(seconds ? { action: 'skip', id: game.id, roundId: round.id }
+                      : { action: 'resume', id: game.id });
+                  }}>{seconds ? 'Skip' : 'Check result'}</button>
                 </div>
               </form>}
               {busy && <p className="submit-cue" role="status">Checking your answer…</p>}

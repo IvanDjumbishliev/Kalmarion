@@ -15,12 +15,32 @@ export class DiveError extends Error {
 const include = {
   rounds: {
     orderBy: { position: 'asc' },
-    include: { version: { include: { question: true, answers: { include: { aliases: true } } } } },
+    include: { version: { include: { question: true } } },
   },
 } satisfies Prisma.DiveInclude;
-type LoadedDive = Prisma.DiveGetPayload<{ include: typeof include }>;
+type DiveMetadata = Prisma.DiveGetPayload<{ include: typeof include }>;
+type LoadedDive = Prisma.DiveGetPayload<{ include: { rounds: { orderBy: { position: 'asc' }; include: {
+  version: { include: { question: true; answers: { include: { aliases: true } } } };
+} } } }>;
+type LoadedRound = LoadedDive['rounds'][number];
 
-export function publicDive(dive: LoadedDive, now = Date.now()) {
+async function attachNeededAnswers(tx: Pick<Prisma.TransactionClient, 'answer'>, dive: DiveMetadata, activeVersionId?: string,
+  includeLatestCompleted = true): Promise<LoadedDive> {
+  const latestCompleted = includeLatestCompleted ? [...dive.rounds].reverse().find((round) => round.points !== null) : undefined;
+  const versionIds = [...new Set([latestCompleted?.versionId, activeVersionId].filter((id): id is string => !!id))];
+  const answers = versionIds.length ? await tx.answer.findMany({
+    where: { versionId: { in: versionIds } }, include: { aliases: true },
+  }) : [];
+  return {
+    ...dive,
+    rounds: dive.rounds.map((round) => ({
+      ...round,
+      version: { ...round.version, answers: answers.filter((answer) => answer.versionId === round.versionId) },
+    })),
+  } as LoadedDive;
+}
+
+export function publicDive(dive: LoadedDive | DiveMetadata, now = Date.now()) {
   const active = dive.rounds.find((round) => round.deadline && round.points === null);
   const completed = dive.rounds.filter((round) => round.points !== null);
   return {
@@ -33,15 +53,16 @@ export function publicDive(dive: LoadedDive, now = Date.now()) {
       draft: active.draft, draftVersion: active.draftVersion,
     } : null,
     results: completed.map((round) => {
-      const current = round.version.answers.find((answer) => answer.canonical === round.canonical);
-      const uncharted = round.version.answers.find((answer) => answer.points === 100);
+      const answers: LoadedRound['version']['answers'] = (round.version as LoadedRound['version']).answers ?? [];
+      const current = answers.find((answer) => answer.canonical === round.canonical);
+      const uncharted = answers.find((answer) => answer.points === 100);
       return {
         id: round.id, number: round.position + 1, prompt: round.version.prompt,
         category: round.version.question.category, submitted: round.submission ?? '',
         rejectedSubmission: round.rejectedSubmission ?? '',
         canonical: round.canonical, points: round.points as Points, scoringVersion: round.version.scoringVersion, expired: round.expired,
         fact: current?.fact ?? null, uncharted: uncharted?.canonical ?? null,
-        examples: round.version.answers.filter((answer) => answer !== current && answer !== uncharted)
+        examples: answers.filter((answer) => answer !== current && answer !== uncharted)
           .sort((a, b) => a.points - b.points).slice(0, 3).map((answer) => answer.canonical),
       };
     }),
@@ -162,7 +183,7 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
       include,
     });
   });
-  const state = publicDive(dive);
+  const state = publicDive(await attachNeededAnswers(db, dive));
   if (state.active && state.active.deadline <= state.now) {
     return updateDive(player, { action: 'resume', id: dive.id }, state.now);
   }
@@ -183,8 +204,9 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
       SELECT id FROM "Dive" WHERE id = ${command.id} AND "playerId" = ${player} FOR UPDATE
     `;
     if (!owned) throw new DiveError('Dive not found.', 404);
-    const dive = await tx.dive.findUniqueOrThrow({ where: { id: owned.id }, include });
-    if (dive.mode === 'daily' && !dive.completedAt) {
+    let dailyChecked = false;
+    const checkDailyOrder = async (dive: { id: string; mode: string; day: string | null; completedAt: Date | null }) => {
+      if (dive.mode !== 'daily' || dive.completedAt) return;
       const first = await tx.dive.findFirst({
         where: { playerId: player, mode: 'daily', day: dive.day },
         orderBy: [{ startedAt: 'asc' }, { id: 'asc' }], select: { id: true, completedAt: true },
@@ -192,9 +214,38 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
       if (first && first.id !== dive.id && !first.completedAt) {
         throw new DiveError('Finish your first daily dive before practicing.', 409);
       }
+    };
+    if (command.action === 'draft') {
+      const summary = await tx.dive.findUniqueOrThrow({ where: { id: owned.id }, select: {
+        id: true, mode: true, day: true, completedAt: true,
+      } });
+      await checkDailyOrder(summary);
+      dailyChecked = true;
+      const current = await tx.round.findFirst({
+        where: { diveId: owned.id, deadline: { not: null }, points: null },
+        select: { id: true, versionId: true, deadline: true, draft: true, draftVersion: true },
+      });
+      if (!current) return { active: null };
+      if (receivedAt < current.deadline!.getTime()) {
+        const nextVersion = command.draftVersion ?? current.draftVersion + 1;
+        if (command.roundId === current.id && receivedAt >= current.deadline!.getTime() - ROUND_DURATION
+          && nextVersion > current.draftVersion) {
+          await tx.round.update({ where: { id: current.id }, data: { draft: command.answer, draftVersion: nextVersion } });
+          return { active: { id: current.id, draft: command.answer, draftVersion: nextVersion } };
+        }
+        return { active: { id: current.id, draft: current.draft, draftVersion: current.draftVersion } };
+      }
     }
+    const metadata = await tx.dive.findUniqueOrThrow({ where: { id: owned.id }, include });
+    if (!dailyChecked) await checkDailyOrder(metadata);
+    const activeMetadata = metadata.rounds.find((item) => item.deadline && item.points === null);
+    const answerStartsAt = activeMetadata?.deadline ? activeMetadata.deadline.getTime() - ROUND_DURATION : Infinity;
+    const finalizedNow = !!activeMetadata && receivedAt >= activeMetadata.deadline!.getTime();
+    const needsActiveAnswers = !!activeMetadata && (finalizedNow ||
+      ((command.action === 'submit' || command.action === 'skip') && receivedAt >= answerStartsAt));
+    const dive = await attachNeededAnswers(tx, metadata, needsActiveAnswers ? activeMetadata?.versionId : undefined,
+      !activeMetadata && command.action !== 'next' && command.action !== 'report');
     const round = dive.rounds.find((item) => item.deadline && item.points === null);
-    const reload = async () => publicDive(await tx.dive.findUniqueOrThrow({ where: { id: dive.id }, include }));
     if (command.action === 'report') {
       const reported = dive.rounds.find((item) => item.id === command.roundId && item.points === 0);
       const reportAnswer = reported?.submission?.trim() || reported?.rejectedSubmission?.trim();
@@ -207,21 +258,16 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     }
     if (command.action === 'next' && !round && !dive.completedAt) {
       const next = dive.rounds.find((item) => !item.deadline);
-      if (next) await tx.round.update({ where: { id: next.id }, data: { deadline: new Date(Date.now() + ROUND_TOTAL_DURATION) } });
-      return reload();
+      if (!next) return publicDive(dive);
+      const deadline = new Date(Date.now() + ROUND_TOTAL_DURATION);
+      await tx.round.update({ where: { id: next.id }, data: { deadline } });
+      return publicDive({ ...dive, rounds: dive.rounds.map((item) => item.id === next.id ? { ...item, deadline } : item) });
     }
     if (!round || ('roundId' in command && command.roundId !== round.id)) return publicDive(dive);
-    const answerStartsAt = round.deadline!.getTime() - ROUND_DURATION;
     if (receivedAt < answerStartsAt && (command.action === 'draft' || command.action === 'submit' || command.action === 'skip')) {
       return publicDive(dive);
     }
     const expired = receivedAt >= round.deadline!.getTime();
-    if (!expired && command.action === 'draft') {
-      const draftVersion = command.draftVersion ?? round.draftVersion + 1;
-      if (draftVersion <= round.draftVersion) return publicDive(dive);
-      await tx.round.update({ where: { id: round.id }, data: { draft: command.answer, draftVersion } });
-      return reload();
-    }
     if (!expired && command.action !== 'submit' && command.action !== 'skip') return publicDive(dive);
     const submission = expired ? round.draft.trim() : command.action === 'submit' ? command.answer.trim() : '';
     const matched = !expired && command.action === 'skip' ? null : matchAnswer(submission, round.version.answers);
@@ -231,15 +277,15 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
       await tx.round.update({ where: { id: round.id }, data: {
         draft: '', draftVersion: Math.max(round.draftVersion, draftVersion), rejectedSubmission: submission,
       } });
-      return { ...await reload(), answerFeedback: matched?.type ?? 'rejected' };
+      Object.assign(round, { draft: '', draftVersion: Math.max(round.draftVersion, draftVersion), rejectedSubmission: submission });
+      return { ...publicDive(dive), answerFeedback: matched?.type ?? 'rejected' };
     }
     const accepted = matched?.type === 'exact' || matched?.type === 'alias' ? matched.answer : null;
     const points = accepted?.points ?? 0;
-    await tx.round.update({ where: { id: round.id }, data: {
-      submission, canonical: accepted?.canonical, points, expired, submittedAt: new Date(receivedAt),
-    } });
+    const submittedAt = new Date(receivedAt);
+    await tx.round.update({ where: { id: round.id }, data: { submission, canonical: accepted?.canonical, points, expired, submittedAt } });
     const last = round.position === ROUND_COUNT - 1;
-    let competitive = false;
+    let competitive = dive.competitive;
     if (last && dive.mode === 'daily' && dive.day === utcDay(new Date(receivedAt))) {
       competitive = !(await tx.dive.findFirst({ where: { playerId: player, day: dive.day, competitive: true } }));
     }
@@ -247,6 +293,10 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
       score: { increment: points },
       ...(last ? { completedAt: new Date(receivedAt), competitive } : {}),
     } });
-    return reload();
+    const resultRound = { ...round, submission, canonical: accepted?.canonical ?? null, points, expired, submittedAt };
+    return publicDive({ ...dive, score: dive.score + points,
+      ...(last ? { completedAt: new Date(receivedAt), competitive } : {}),
+      rounds: dive.rounds.map((item) => item.id === round.id ? resultRound : item),
+    });
   });
 }

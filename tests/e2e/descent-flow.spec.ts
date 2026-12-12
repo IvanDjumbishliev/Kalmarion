@@ -91,3 +91,55 @@ test('keyboard retries rejected answers, reconnects safely, and continues the di
   await page.keyboard.press('Enter');
   await expect(page.getByTestId('round-counter')).toHaveText('02 / 07');
 });
+
+test('coalesced answer drafts survive reload without changing the round deadline', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Endless Ocean' }).click();
+  await expect(page.getByTestId('round-counter')).toHaveText('01 / 07');
+  const field = page.getByLabel('Your answer');
+  await field.fill('unsubmitted draft');
+  await page.waitForTimeout(600);
+  const id = await page.evaluate(() => localStorage.getItem('abyssiq-active'));
+  const before: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  await page.reload();
+  await expect(page.getByLabel('Your answer')).toHaveValue('unsubmitted draft');
+  const after: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  expect(after.active).toMatchObject({ id: before.active!.id, deadline: before.active!.deadline, draft: 'unsubmitted draft' });
+});
+
+test('ocean drawing pauses for reduced motion and while the tab is hidden', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.addInitScript(() => {
+    const perf = window as unknown as Window & { __drawCalls: number };
+    perf.__drawCalls = 0;
+    const original = CanvasRenderingContext2D.prototype.fillRect;
+    CanvasRenderingContext2D.prototype.fillRect = function (...args) {
+      perf.__drawCalls++;
+      return original.apply(this, args);
+    };
+  });
+  const drawCalls = () => page.evaluate(() => (window as unknown as Window & { __drawCalls: number }).__drawCalls);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Endless Ocean' }).click();
+  await page.getByTestId('round-counter').waitFor();
+  await page.waitForTimeout(250);
+  const reducedDraws = await drawCalls();
+  await page.waitForTimeout(250);
+  expect(await drawCalls()).toBe(reducedDraws);
+
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(150);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await page.waitForTimeout(250);
+  const hiddenDraws = await drawCalls();
+  await page.waitForTimeout(250);
+  expect(await drawCalls()).toBe(hiddenDraws);
+  await page.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await expect.poll(drawCalls).toBeGreaterThan(hiddenDraws);
+});

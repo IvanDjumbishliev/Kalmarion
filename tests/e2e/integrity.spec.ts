@@ -32,7 +32,9 @@ test('a rejected guess keeps the round open, clears its draft, then accepts a re
   const deadline = Date.now() + 20_000;
   await db.round.update({ where: { id: round.id }, data: { deadline: new Date(deadline) } });
   const draftResponse = await request.post('/api/dive', { data: { action: 'draft', id: initial.id, roundId: round.id, answer: 'qzxv987' } });
-  expect(draftResponse.status(), await draftResponse.text()).toBe(200);
+  expect(draftResponse.status()).toBe(200);
+  const draftAck = await draftResponse.json();
+  expect(draftAck).toEqual({ active: { id: round.id, draft: 'qzxv987', draftVersion: 1 } });
   const rejected = await request.post('/api/dive', { data: {
     action: 'submit', id: initial.id, roundId: round.id, answer: 'qzxv987',
   } });

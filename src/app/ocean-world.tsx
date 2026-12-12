@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { depthAt, metres, milestones, oceanZone, type Descent } from '../lib/depth';
 
 const pixel = 3;
@@ -202,17 +202,44 @@ function entrance(ctx: CanvasRenderingContext2D, width: number, height: number, 
   }
 }
 
-function drawWorld(ctx: CanvasRenderingContext2D, width: number, height: number, depth: number, time: number, anchor: number) {
-  const camera = depth * worldScale - anchor;
+function drawScenery(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number) {
   for (let y = 0; y < height; y += 3) {
     const [red, green, blue] = waterAt((camera + y) / worldScale);
     ctx.fillStyle = `rgb(${Math.round(red)},${Math.round(green)},${Math.round(blue)})`;
     ctx.fillRect(0, y, width, 3);
   }
-  entrance(ctx, width, height, camera, time);
   strata(ctx, width, height, camera * .82, true);
-  ecology(ctx, width, height, camera, time);
+}
+
+function drawShelf(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number) {
   strata(ctx, width, height, camera, false);
+}
+
+type SceneryCache = {
+  canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D;
+  shelf: HTMLCanvasElement; shelfCtx: CanvasRenderingContext2D; camera: number;
+};
+const sceneryStep = 12;
+const sceneryPadding = sceneryStep;
+
+function drawWorld(ctx: CanvasRenderingContext2D, width: number, height: number, depth: number, time: number, anchor: number, scenery: SceneryCache) {
+  const camera = depth * worldScale - anchor;
+  const sceneryCamera = Math.floor(camera / sceneryStep) * sceneryStep;
+  if (scenery.camera !== sceneryCamera || scenery.canvas.width !== width || scenery.canvas.height !== height + sceneryPadding * 2) {
+    scenery.camera = sceneryCamera;
+    scenery.canvas.width = width;
+    scenery.canvas.height = height + sceneryPadding * 2;
+    scenery.ctx.imageSmoothingEnabled = false;
+    drawScenery(scenery.ctx, width, scenery.canvas.height, sceneryCamera - sceneryPadding);
+    scenery.shelf.width = width;
+    scenery.shelf.height = height + sceneryPadding * 2;
+    scenery.shelfCtx.imageSmoothingEnabled = false;
+    drawShelf(scenery.shelfCtx, width, scenery.shelf.height, sceneryCamera - sceneryPadding);
+  }
+  ctx.drawImage(scenery.canvas, 0, camera - sceneryCamera + sceneryPadding, width, height, 0, 0, width, height);
+  entrance(ctx, width, height, camera, time);
+  ecology(ctx, width, height, camera, time);
+  ctx.drawImage(scenery.shelf, 0, camera - sceneryCamera + sceneryPadding, width, height, 0, 0, width, height);
   for (let i = 0; i < Math.min(115, 24 + width / 4); i++) {
     const x = (noise(i * 3) * width + Math.sin(time / 1550 + i) * 5 + width) % width;
     const cycle = noise(i + 600) * height - camera * (1 + noise(i + 60) * .3) - time * (.003 + noise(i) * .013);
@@ -222,7 +249,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, width: number, height: number,
   }
 }
 
-export function OceanWorld({ depth, descent, reduced, instruments }: {
+export const OceanWorld = memo(function OceanWorld({ depth, descent, reduced, instruments }: {
   depth: number; descent: Descent | null; reduced: boolean; instruments: boolean;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -230,7 +257,8 @@ export function OceanWorld({ depth, descent, reduced, instruments }: {
   const reading = useRef<HTMLSpanElement>(null);
   const zone = useRef<HTMLSpanElement>(null);
   const state = useRef({ depth, descent, reduced });
-  useEffect(() => { state.current = { depth, descent, reduced }; }, [depth, descent, reduced]);
+  const wakeRenderer = useRef<() => void>(() => undefined);
+  useEffect(() => { state.current = { depth, descent, reduced }; wakeRenderer.current(); }, [depth, descent, reduced]);
 
   useEffect(() => {
     const element = canvas.current;
@@ -241,36 +269,78 @@ export function OceanWorld({ depth, descent, reduced, instruments }: {
     let last = -Infinity;
     let drawn = -1;
     let ratio = .49;
+    let disposed = false;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+    const sceneryCanvas = document.createElement('canvas');
+    const sceneryContext = sceneryCanvas.getContext('2d', { alpha: false });
+    const shelfCanvas = document.createElement('canvas');
+    const shelfContext = shelfCanvas.getContext('2d');
+    if (!sceneryContext || !shelfContext) return;
+    const scenery: SceneryCache = { canvas: sceneryCanvas, ctx: sceneryContext, shelf: shelfCanvas, shelfCtx: shelfContext, camera: Number.NaN };
     const media = matchMedia('(prefers-reduced-motion: reduce)');
     const resize = () => {
       ratio = Number.parseFloat(getComputedStyle(world).getPropertyValue('--world-anchor')) / 100 || .49;
       element.width = Math.ceil(world.clientWidth / pixel);
       element.height = Math.ceil(world.clientHeight / pixel);
       drawn = -1;
+      scenery.camera = Number.NaN;
+      schedule();
     };
     const observer = new ResizeObserver(resize);
-    observer.observe(world);
-    resize();
+    const schedule = () => {
+      if (disposed || document.hidden) return;
+      const { descent, reduced } = state.current;
+      const quiet = reduced || media.matches;
+      if (quiet || descent) {
+        if (idleTimer) { clearTimeout(idleTimer); idleTimer = null; }
+        if (!frame) frame = requestAnimationFrame(render);
+      } else if (!frame && !idleTimer) {
+        idleTimer = setTimeout(() => { idleTimer = null; render(performance.now()); }, 33);
+      }
+    };
     const render = (now: number) => {
+      frame = 0;
+      if (document.hidden || disposed) return;
       const { depth: target, descent: active, reduced: local } = state.current;
       const quiet = local || media.matches;
-      const frameInterval = active && !quiet ? 1000 / 60 : 30;
+      const frameInterval = active && !quiet ? 1000 / 60 : quiet ? 0 : 30;
       if (now - last >= frameInterval) {
         const current = quiet || !active ? target : depthAt(active, now);
         const integer = Math.round(current);
         if (!quiet || integer !== drawn || (reading.current && reading.current.textContent !== metres.format(integer) + ' m')) {
           world.style.setProperty('--camera-travel', `${current * travel}px`);
-          drawWorld(ctx, element.width, element.height, current, quiet ? 0 : now, element.height * ratio);
+          drawWorld(ctx, element.width, element.height, current, quiet ? 0 : now, element.height * ratio, scenery);
           if (reading.current) reading.current.textContent = metres.format(integer) + ' m';
           if (zone.current) zone.current.textContent = oceanZone(integer);
           drawn = integer;
         }
         last = now;
       }
-      frame = requestAnimationFrame(render);
+      if (!quiet) schedule();
     };
-    frame = requestAnimationFrame(render);
-    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+    const visibility = () => {
+      if (document.hidden) {
+        if (frame) cancelAnimationFrame(frame);
+        if (idleTimer) clearTimeout(idleTimer);
+        frame = 0; idleTimer = null;
+      }
+      else { last = -Infinity; schedule(); }
+    };
+    media.addEventListener('change', visibility);
+    document.addEventListener('visibilitychange', visibility);
+    wakeRenderer.current = schedule;
+    observer.observe(world);
+    resize();
+    schedule();
+    return () => {
+      disposed = true;
+      wakeRenderer.current = () => undefined;
+      observer.disconnect();
+      media.removeEventListener('change', visibility);
+      document.removeEventListener('visibilitychange', visibility);
+      if (frame) cancelAnimationFrame(frame);
+      if (idleTimer) clearTimeout(idleTimer);
+    };
   }, []);
 
   return <div ref={root} className="ocean-world">
@@ -285,4 +355,4 @@ export function OceanWorld({ depth, descent, reduced, instruments }: {
       <div className="depth-instrument"><span ref={zone}>{oceanZone(depth)}</span><strong><span ref={reading}>{metres.format(depth)} m</span></strong></div>
     </>}
   </div>;
-}
+});
