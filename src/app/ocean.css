@@ -41,6 +41,7 @@ textarea { display: block; font-family: var(--type-console); }
 details { border-bottom: 1px solid var(--edge); padding: .66rem 0; }
 summary { cursor: pointer; }
 .error { border-left: 3px solid #f27480; background: #301f2a; padding: .5rem .75rem; color: #ffc0bb; width: min(94vw, 47rem); margin: 0 auto; }
+.error .reconnect-action { display: block; margin-top: .45rem; color: var(--ink); background: #482b36; border-color: #b96e79; }
 
 .game-shell { --world-anchor: 49%; position: relative; min-height: 100svh; isolation: isolate; }
 .game-shell main { position: relative; z-index: 1; min-height: 100svh; }
@@ -168,10 +169,17 @@ dialog::backdrop { background: #040d15b9; }
 .reading-cue { color: var(--muted); font: .78rem var(--type-console); letter-spacing: .035em; }
 .dive-readout form label { font-size: .8rem; }
 .dive-readout form .buttons .primary { min-width: 6rem; }
+.dive-readout form .buttons .skip-action { color: #bfd0ca; background: transparent; border-style: dashed; border-color: #52716a; }
+.dive-readout form .buttons .skip-action:hover:not(:disabled) { color: var(--gold); border-color: var(--gold); }
 .answer-feedback { color: #ffc0bb; font-size: .82rem; margin: -.35rem 0 .45rem !important; }
 .submit-cue { color: var(--gold); font: .78rem var(--type-console); }
 input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease-in-out; }
 @keyframes answer-nudge { 25% { transform: translateX(-3px); } 75% { transform: translateX(3px); } }
+.dive-play[data-phase="reading"] .dive-readout { animation: question-arrive .22s ease-out both; }
+.dive-play[data-phase="answering"] .dive-readout form { animation: controls-arrive .18s ease-out both; }
+.dive-play[data-phase="descending"] .descent-status { animation: reveal .2s ease-out both; }
+@keyframes question-arrive { from { opacity: .7; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes controls-arrive { from { opacity: .6; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media (prefers-reduced-motion: reduce) { input.answer-rejected { animation: none; } }
 .dive-companion {
   pointer-events: none; position: fixed; left: 72%; top: var(--world-anchor); width: clamp(4.5rem, 16vw, 10.5rem);
@@ -335,6 +343,17 @@ input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease
   .character-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .party-companion { top: 3%; left: auto; right: 5%; width: 4.5rem; }
   .party-play > .game-panel { padding: .85rem; }
+}
+@media (max-width: 739px) {
+  .game-shell[data-keyboard="true"] main {
+    height: var(--visual-viewport-height, 100svh); min-height: 0; overflow-y: auto; overscroll-behavior: contain;
+  }
+  .game-shell[data-keyboard="true"] .dive-play {
+    min-height: var(--visual-viewport-height, 100svh);
+    padding-top: max(4.5rem, calc(var(--visual-viewport-height, 100svh) * .1));
+  }
+  .game-shell[data-keyboard="true"] .dive-companion { visibility: hidden; }
+  .game-shell[data-keyboard="true"] .dive-readout { scroll-margin-block: 1rem; }
 }
 @media (max-height: 520px) {
   .title-screen { padding-top: 3.1rem; }

@@ -80,6 +80,8 @@ export function Game() {
   const [explorerSorts, setExplorerSorts] = useState<Record<string, 'high' | 'low'>>({});
   const [reviewLast, setReviewLast] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const [recoverable, setRecoverable] = useState(false);
   const [reduced, setReduced] = useState(false);
   const [creature, setCreature] = useState('Pip');
   const [audio, setAudio] = useState(defaultAudio);
@@ -88,6 +90,8 @@ export function Game() {
   const expiredRound = useRef('');
   const clockOffset = useRef(0);
   const field = useRef<HTMLInputElement>(null);
+  const continueField = useRef<HTMLButtonElement>(null);
+  const failedCommand = useRef<object | null>(null);
   const longestSeen = useRef<number | null>(null);
   const outgoingDrafts = useRef(Promise.resolve());
   const draftVersion = useRef(0);
@@ -155,7 +159,7 @@ export function Game() {
     }
   }
 
-  async function act(command: object) {
+  async function act(command: object, preserveAnswer = false) {
     if (requestLock.current) return;
     requestLock.current = true;
     setBusy(true);
@@ -163,6 +167,8 @@ export function Game() {
     setNotice('');
     try {
       const state = await send(command);
+      failedCommand.current = null;
+      setRecoverable(false);
       if (state.answerFeedback) {
         setAnswerFeedback(state.answerFeedback);
         localStorage.removeItem(pendingDraftKey);
@@ -187,13 +193,27 @@ export function Game() {
         setSequence(null);
         setDescending(false);
       }
-      show(state, !finishedRound || pageRef.current === 'game');
+      show(state, !finishedRound || pageRef.current === 'game', preserveAnswer);
+      if (preserveAnswer && state.active) requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Connection lost. Try again.');
+      failedCommand.current = command;
+      setRecoverable(true);
+      setError(reason instanceof TypeError
+        ? 'Connection interrupted. Reconnect to check your dive.'
+        : reason instanceof Error ? reason.message : 'Connection lost. Reconnect to check your dive.');
     } finally {
       requestLock.current = false;
       setBusy(false);
     }
+  }
+
+  function recoverDive() {
+    const failed = failedCommand.current as { action?: string; id?: string } | null;
+    if (!failed) return;
+    // Resuming lets the server tell us whether the interrupted action was committed.
+    // Keep the locally typed answer in case it still needs to be submitted.
+    if (failed.id) void act({ action: 'resume', id: failed.id }, true);
+    else void act(failed);
   }
 
   useEffect(() => { pageRef.current = page; }, [page]);
@@ -273,8 +293,33 @@ export function Game() {
 
   const round = game?.active;
   useEffect(() => {
-    if (answering && window.matchMedia('(pointer: fine)').matches) field.current?.focus();
-  }, [answering, round?.id]);
+    if (answering && !busy) requestAnimationFrame(() => field.current?.focus({ preventScroll: true }));
+  }, [answering, busy, round?.id]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      document.documentElement.style.setProperty('--visual-viewport-height', `${viewport.height}px`);
+      setKeyboardOpen(page === 'game' && window.matchMedia('(pointer: coarse)').matches
+        && viewport.height < window.screen.height * .78);
+    };
+    update();
+    viewport.addEventListener('resize', update);
+    return () => {
+      viewport.removeEventListener('resize', update);
+      document.documentElement.style.removeProperty('--visual-viewport-height');
+      setKeyboardOpen(false);
+    };
+  }, [page]);
+
+  useEffect(() => {
+    const activeRoundId = game?.active?.id;
+    const hasResult = (game?.results.length ?? 0) > 0;
+    if (!descending && !activeRoundId && hasResult && (!game?.completed || reviewLast)) {
+      requestAnimationFrame(() => continueField.current?.focus({ preventScroll: true }));
+    }
+  }, [descending, game?.active?.id, game?.results.length, game?.completed, reviewLast]);
 
   useEffect(() => {
     if (!round || !game) return;
@@ -424,7 +469,7 @@ export function Game() {
   const phase = descending ? 'descending' : busy ? 'submitting'
     : round ? answering ? 'answering' : 'reading' : game?.completed ? 'report' : 'reveal';
 
-  return <div className="game-shell" data-screen={page} data-quiet={reduced}>
+  return <div className="game-shell" data-screen={page} data-quiet={reduced} data-keyboard={keyboardOpen}>
     <OceanWorld depth={depth} descent={page === 'game' && descending ? sequence : null}
       reduced={reduced} instruments={page === 'game'} />
     <DiveNavigation go={setPage} home={menu} resume={!!game && !game.completed} inDive={page === 'game'} locked={busy || descending}
@@ -433,7 +478,7 @@ export function Game() {
         updateAudio({ ...audio, muted: !audio.muted });
       }} />
     <main>
-      {error && <p role="alert" className="error">{error}</p>}
+      {error && <p role="alert" className="error">{error}{recoverable && <button type="button" className="reconnect-action" onClick={recoverDive}>Reconnect</button>}</p>}
       {page === 'menu' && <section className="title-screen">
         <div className="title-lockup">
           <TitleMark />
@@ -489,6 +534,7 @@ export function Game() {
               {!answering ? <p className="reading-cue" role="status">Read the question. Your 25-second answer window starts next.</p> : <form onSubmit={submit}>
                 <label htmlFor="answer">Your answer</label>
                 <input ref={field} id="answer" enterKeyHint="send" autoCapitalize="none" spellCheck={false} value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0} className={answerFeedback ? 'answer-rejected' : undefined}
+                  aria-invalid={!!answerFeedback}
                   aria-describedby={answerFeedback ? 'answer-feedback' : undefined}
                   onFocus={() => { if (window.matchMedia('(pointer: coarse)').matches) window.setTimeout(() => field.current?.scrollIntoView({
                     block: 'center', behavior: reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
@@ -499,7 +545,7 @@ export function Game() {
                     ? 'That answer is ambiguous. Try a more specific answer.' : 'Answer not recognized. Try another answer.'}</p>}
                 <div className="buttons">
                   <button className="primary" disabled={busy || !answer.trim() || !seconds}>Submit</button>
-                  <button type="button" disabled={busy} onClick={() => void act(seconds
+                  <button type="button" className="skip-action" disabled={busy} onClick={() => void act(seconds
                     ? { action: 'skip', id: game.id, roundId: round.id }
                     : { action: 'resume', id: game.id })}>{seconds ? 'Skip' : 'Check result'}</button>
                 </div>
@@ -610,7 +656,7 @@ export function Game() {
               <p>Other answers: {latest.examples.join(', ')}</p>
               <p>Uncharted: <strong>{latest.uncharted}</strong></p>
               <div className="buttons">
-                <button className="primary" disabled={busy || descending} onClick={() => {
+                <button ref={continueField} type="button" className="primary" disabled={busy || descending} onClick={() => {
                   if (game.completed) setReviewLast(false);
                   else void act({ action: 'next', id: game.id });
                 }}>{game.completed ? 'See results' : 'Next question'}</button>
