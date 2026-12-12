@@ -2,6 +2,8 @@
 
 AbyssIQ runs as a long-lived Node server backed by PostgreSQL. Web clients reach Pressure Party over HTTP and server-sent events. Run database migrations once per release before starting app instances.
 
+For the preflight tasks and limits of this private beta, see the [release checklist](private-beta-release-checklist.md) and [known issues](private-beta-known-issues.md).
+
 ## Environment
 
 | Variable | Use |
@@ -9,7 +11,7 @@ AbyssIQ runs as a long-lived Node server backed by PostgreSQL. Web clients reach
 | `DATABASE_URL` | PostgreSQL connection string for the app, migrations and seed. Use a URL-encoded password. |
 | `NEXTAUTH_URL` | The full public origin, including scheme and port. Use the same origin for browser login and API requests. |
 | `NEXTAUTH_SECRET` | Private session encryption secret. Generate at least 32 bytes with `openssl rand -hex 32`. Share it across app replicas. |
-| `ABYSSIQ_HTTPS` | Set to `1` when browsers connect over TLS so guest cookies carry the Secure flag. |
+| `ABYSSIQ_HTTPS` | Set to `1` when browsers connect over TLS so guest cookies carry the Secure flag. Compose requires an explicit `1` or `0`. |
 | `ABYSSIQ_TRUST_PROXY` | Set to `1` only when a controlled reverse proxy overwrites `X-Real-IP` and direct app access is blocked. Rate limiting otherwise uses a shared direct-request bucket. |
 | `POSTGRES_PASSWORD` | Required by the optional Compose database service. |
 | `DOCKER_DATABASE_URL` | Compose connection URL with `db:5432` as the host. |
@@ -34,7 +36,14 @@ For a LAN smoke test with no proxy, bind to `0.0.0.0` and set `NEXTAUTH_URL` to 
 
 ## Docker Compose
 
-Copy `.env.example` to an untracked environment file. Set the database password, URL, and authentication secret, then run:
+Copy `.env.example` to an untracked environment file and restrict its permissions. Set the database password, URL, and authentication secret, then run:
+
+```sh
+cp .env.example .env
+chmod 600 .env
+```
+
+The example values are for local development. Before sharing access, set `NEXTAUTH_URL` to the exact browser-facing origin, generate a unique `NEXTAUTH_SECRET`, and set `ABYSSIQ_HTTPS=1` when TLS terminates at the proxy. Compose requires explicit values for `NEXTAUTH_URL`, `NEXTAUTH_SECRET`, and `ABYSSIQ_HTTPS`. Set `ABYSSIQ_TRUST_PROXY=1` only when the proxy overwrites forwarded address headers and direct access to the app is blocked.
 
 ```sh
 docker compose up --build -d
@@ -42,7 +51,7 @@ docker compose ps
 curl -fsS http://localhost:3000/api/health
 ```
 
-The migration job waits for PostgreSQL, applies migrations and seeds missing entries. The app starts only after this job succeeds and keeps its database in the `abyssiq-data` volume. Preserve that volume and its backups across releases. PostgreSQL is reachable by the app network; the app port is bound to the host loopback for reverse proxy use.
+The migration job waits for PostgreSQL, applies migrations and seeds missing entries. Seeding is idempotent and can be repeated to add missing catalog entries. The app starts only after this job succeeds and keeps its database in the `abyssiq-data` volume. Preserve that volume and its backups across releases. PostgreSQL is reachable by the app network; the app port is bound to the host loopback for reverse proxy use.
 
 ## Backup and restore
 

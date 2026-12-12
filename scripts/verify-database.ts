@@ -15,7 +15,7 @@ async function verify() {
     versions.map(({ prompt, sources, answers }) => ({
       id, category, subcategory, difficulty, prompt, sources,
       answers: answers.sort((a, b) => a.points - b.points).map(({ canonical, points, aliases }) => ({
-        canonical, points, aliases: aliases.map(({ normalized }) => normalized),
+        canonical, points, aliases: aliases.map(({ normalized, precise }) => precise ?? normalized),
       })),
     })));
   const problems = validateCatalog(live, 2);

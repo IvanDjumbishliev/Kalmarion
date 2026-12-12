@@ -3,6 +3,8 @@ import type { DiveView } from '../../src/lib/dives';
 import { db } from '../../src/lib/db';
 
 test('complete seven rounds and immediately replay on a responsive screen', async ({ page }) => {
+  // Seven server-timed reading phases make this intentionally longer than the default 30s.
+  test.setTimeout(60_000);
   await page.goto('/');
   await page.getByRole('button', { name: 'Endless Ocean' }).click();
   for (let round = 1; round <= 7; round++) {
@@ -42,6 +44,8 @@ test('server freezes daily prompts and accepts a stored draft once after expirat
     });
     const answer = current.version.answers.find(({ points }) => points === 100)!.canonical;
     const draft = { id: a.id, roundId: a.active!.id, answer };
+    // Simulate a draft after the server-owned three-second reading period has ended.
+    await db.round.update({ where: { id: a.active!.id }, data: { deadline: new Date(Date.now() + 25_000) } });
     expect((await first.request.post('/api/dive', { data: { ...draft, action: 'draft' } })).ok()).toBe(true);
     await db.round.update({ where: { id: a.active!.id }, data: { deadline: new Date(0) } });
     const resume = { data: { action: 'resume', id: a.id } };

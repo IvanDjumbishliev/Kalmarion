@@ -36,6 +36,10 @@ test('friends opt into discovery, invite privately, and can revoke access by blo
       page.request.post('/api/friends', { data: { action, id, code } });
     expect((await change(a, 'request', contact.id)).ok()).toBe(true);
     expect((await change(b, 'accept', sender.id)).ok()).toBe(true);
+    expect((await change(a, 'report', contact.id)).ok()).toBe(true);
+    expect(await db.socialReport.findUnique({ where: { reporterId_targetId: {
+      reporterId: sender.id, targetId: contact.id,
+    } } })).toBeTruthy();
     const room = await (await a.request.post('/api/pressure', { data: { action: 'create', name: 'Jelly' } })).json();
     expect((await change(a, 'invite', contact.id, room.code)).ok()).toBe(true);
     await b.getByRole('button', { name: 'Open navigation' }).click();
