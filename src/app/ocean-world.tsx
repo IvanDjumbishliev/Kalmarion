@@ -202,6 +202,41 @@ function entrance(ctx: CanvasRenderingContext2D, width: number, height: number, 
   }
 }
 
+function depthAtmosphere(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number, time: number) {
+  const depth = Math.max(0, (camera + height * .5) / worldScale);
+  if (depth < 1_250) {
+    const fade = depth < 200 ? .105 : .065 * Math.max(0, 1 - (depth - 200) / 1_050);
+    for (let ray = 0; ray < 4; ray++) {
+      const drift = ((time * (.003 + ray * .0007) + ray * width * .31) % (width * 1.45)) - width * .22;
+      for (let y = 0; y < height; y += 15) {
+        const x = drift + y * (.13 + ray * .035);
+        ctx.fillStyle = `rgba(${ray % 2 ? '133,217,180' : '155,224,200'},${fade * (1 - y / (height * 1.8))})`;
+        ctx.fillRect(Math.floor(x), y, Math.max(2, Math.floor(width * (.018 + ray * .006))), 3);
+      }
+    }
+  } else {
+    const deep = depth >= 4_000;
+    const hadal = depth >= 6_000;
+    const color = hadal ? '207,133,173' : deep ? '143,112,197' : '62,137,168';
+    const alpha = hadal ? .075 : deep ? .055 : .035;
+    for (let i = 0; i < (hadal ? 18 : 12); i++) {
+      const x = Math.floor(noise(i + 921) * width);
+      const drift = (time * (.001 + noise(i + 812) * .002)) % height;
+      const y = Math.floor((noise(i + 117) * height + drift) % height);
+      ctx.fillStyle = `rgba(${color},${alpha * (.45 + noise(i + 26) * .55)})`;
+      ctx.fillRect(x, y, i % 5 === 0 ? 2 : 1, i % 4 === 0 ? 2 : 1);
+    }
+  }
+  if (depth > 1_500) {
+    const tint = depth >= 6_000 ? '22,10,28' : depth >= 4_000 ? '13,12,29' : '5,19,31';
+    const amount = Math.min(.13, .025 + (depth - 1_500) / 90_000);
+    for (let y = Math.floor(height * .62); y < height; y += 6) {
+      ctx.fillStyle = `rgba(${tint},${amount * (y / height)})`;
+      ctx.fillRect(0, y, width, 3);
+    }
+  }
+}
+
 function drawScenery(ctx: CanvasRenderingContext2D, width: number, height: number, camera: number) {
   for (let y = 0; y < height; y += 3) {
     const [red, green, blue] = waterAt((camera + y) / worldScale);
@@ -238,6 +273,7 @@ function drawWorld(ctx: CanvasRenderingContext2D, width: number, height: number,
   }
   ctx.drawImage(scenery.canvas, 0, camera - sceneryCamera + sceneryPadding, width, height, 0, 0, width, height);
   entrance(ctx, width, height, camera, time);
+  depthAtmosphere(ctx, width, height, camera, time);
   ecology(ctx, width, height, camera, time);
   ctx.drawImage(scenery.shelf, 0, camera - sceneryCamera + sceneryPadding, width, height, 0, 0, width, height);
   for (let i = 0; i < Math.min(115, 24 + width / 4); i++) {

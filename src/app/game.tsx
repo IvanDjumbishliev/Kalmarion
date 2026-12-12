@@ -182,6 +182,7 @@ export function Game() {
       failedCommand.current = null;
       setRecoverable(false);
       if (state.answerFeedback) {
+        cue('reject', audioRef.current);
         setAnswerFeedback(state.answerFeedback);
         localStorage.removeItem(pendingDraftKey);
         show(state, true, true);
@@ -199,6 +200,7 @@ export function Game() {
           start: performance.now(), duration, round: result });
         setTravelDepth(game.score * metresPerPoint);
         setDescending(duration > 0);
+        if (result.points > 0 && duration > 0) cue('descent', audioRef.current);
         if (!duration) cue(result.scoringVersion === 1 && result.points === 15 ? 'surface' : rarityCue[result.points], audioRef.current);
         if (state.completed) setPersonalBest(bestBefore.current !== null && state.score > bestBefore.current);
       } else {

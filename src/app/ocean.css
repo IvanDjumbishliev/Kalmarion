@@ -114,6 +114,12 @@ dialog::backdrop { background: #040d15b9; }
 .pip-fin { transform-origin: 52% 72%; animation: tail-kick .52s steps(3, jump-end) infinite alternate-reverse; }
 .pip-sprite[data-pose="idle"] .pip-tail { animation: pip-tail-drift 1.15s steps(3, jump-end) infinite alternate; }
 .pip-sprite[data-pose="idle"] .pip-fin { animation: pip-fin-flick 1.7s steps(2, jump-end) infinite alternate; }
+.pip-sprite[data-pose="swim"] { animation: pip-swim 1.35s ease-in-out infinite; }
+.pip-sprite[data-pose="descent"] { animation: pip-dive .52s ease-in-out infinite alternate; }
+.pip-sprite[data-pose="descent"] .pip-tail { animation: pip-kick .24s steps(2, jump-end) infinite alternate; }
+.pip-sprite[data-pose="descent"] .pip-fin { animation: pip-kick .3s steps(2, jump-end) infinite alternate-reverse; }
+.pip-sprite[data-pose="celebrate"] { animation: pip-cheer .7s ease-out 2 alternate; }
+.pip-sprite[data-pose="celebrate"] .lantern-halo { animation: lantern-pulse .26s steps(3) infinite alternate; }
 .pip-idle-body { transform-box: fill-box; transform-origin: center; animation: pip-breathe 2.8s steps(2, jump-end) infinite alternate; }
 .pip-antenna { transform-box: fill-box; transform-origin: 0 100%; animation: pip-antenna-sway 2.3s ease-in-out infinite alternate; }
 .pip-antenna-tip { animation: pip-tip-glow 1.9s steps(3, jump-end) infinite alternate; }
@@ -128,6 +134,13 @@ dialog::backdrop { background: #040d15b9; }
 @keyframes pip-tip-glow { from { opacity: .58; } to { opacity: 1; } }
 @keyframes blink { 94% { transform: scaleY(.18); } 97% { transform: scaleY(1); } }
 @keyframes lantern-pulse { from { opacity: .43; } to { opacity: 1; } }
+@keyframes pip-swim { 50% { transform: translate(2px, -3px) rotate(3deg); } }
+@keyframes pip-dive { to { transform: translate(2px, 3px) rotate(12deg) scale(.96); } }
+@keyframes pip-kick { to { transform: scaleY(.48) rotate(-23deg); } }
+@keyframes pip-cheer { to { transform: translateY(-7px) rotate(-4deg) scale(1.05); } }
+.pixel-creature { transform-box: fill-box; transform-origin: center; }
+.dive-companion[data-descent="true"] > .pixel-creature { animation: creature-dive .52s ease-in-out infinite alternate; }
+@keyframes creature-dive { to { transform: translate(2px, 3px) rotate(9deg) scale(.97); } }
 .mascot-ripple { position: absolute; bottom: -.1rem; inset-inline: 8%; height: .3rem; background: #80dbc225; box-shadow: 0 .42rem 0 #80dbc216; }
 .title-actions { display: grid; justify-items: stretch; gap: .58rem; width: min(93%, 22rem); }
 .dive-action {
@@ -198,6 +211,15 @@ input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease
 @keyframes answer-dive { from { opacity: 0; transform: translate(-24px, -28px); } to { opacity: 1; transform: translateY(7px); } }
 .descent-status { font: .78rem var(--type-console); text-transform: uppercase; letter-spacing: .14em; color: var(--muted); }
 .rarity-reveal { color: var(--rarity); animation: reveal .24s steps(4) both; }
+.dive-play[data-tier="10"] .rarity-reveal { text-shadow: 0 0 .45rem #7bafc266; }
+.dive-play[data-tier="15"] .rarity-reveal { animation: overthought-pop .32s ease-out both; }
+.dive-play[data-tier="30"] .rarity-reveal { text-shadow: 0 0 .8rem #59b5da70; }
+.dive-play[data-tier="60"] .rarity-reveal { text-shadow: 0 0 1rem #8fe6ae85; }
+.dive-play[data-tier="85"] .rarity-reveal { animation: abyssal-reveal .38s ease-out both; text-shadow: 0 0 1.15rem #a58bff9c; }
+.dive-play[data-tier="100"] .rarity-reveal { animation: uncharted-reveal .5s cubic-bezier(.15,.85,.25,1) both; color: #ffe28c; text-shadow: 0 0 1.2rem #ffd45eaa, 0 3px #4c3a21; }
+@keyframes overthought-pop { 45% { transform: translateX(2px); color: #ffe0aa; } }
+@keyframes abyssal-reveal { from { opacity: .2; transform: translateY(8px) scale(.96); filter: brightness(1.7); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes uncharted-reveal { from { opacity: 0; transform: translateY(12px) scale(.88); filter: brightness(2.2); } 68% { transform: translateY(-2px) scale(1.025); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes reveal { from { opacity: .25; transform: translateY(7px); } to { opacity: 1; } }
 .earned-depth { color: var(--rarity); font: 800 1rem var(--type-console); }
 .report-depth { color: var(--gold); font: 850 clamp(2.4rem, 5vw, 4.7rem)/1.07 var(--type-console); }
@@ -271,6 +293,8 @@ input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease
 .answer-explorer-own { padding: .4rem .55rem; color: var(--gold); background: #141e1d; }
 .dive-play[data-tier="100"] .dive-companion { filter: drop-shadow(0 0 20px #f4c55a); }
 .dive-play[data-tier="85"] .dive-companion { filter: drop-shadow(0 0 18px #ac87ff); }
+.dive-play[data-tier="100"] .dive-companion { animation: uncharted-aura .55s ease-out both; }
+@keyframes uncharted-aura { 45% { filter: drop-shadow(0 0 1.8rem #ffe18d); } to { filter: drop-shadow(0 0 .75rem #ffd26b); } }
 
 .secondary-page, .party-play {
   position: relative; width: min(calc(100% - 1.5rem), 65rem); margin-inline: auto; padding: 5rem 1rem 2rem;
@@ -365,6 +389,12 @@ input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease
   *, *::before, *::after { animation-duration: .001ms !important; transition-duration: .001ms !important; }
 }
 .rarity-burst { position: absolute; inset: 50%; pointer-events: none; }
+.dive-play[data-tier="100"] .rarity-burst::before {
+  content: ""; position: absolute; width: 3rem; height: 3rem; border: 2px solid #ffe18d;
+  transform: translate(-50%, -50%) scale(.12); opacity: 0; box-shadow: 0 0 1rem #ffd65b;
+  animation: uncharted-ring .58s ease-out both;
+}
+@keyframes uncharted-ring { 18% { opacity: .9; } to { transform: translate(-50%, -50%) scale(2.8); opacity: 0; } }
 .rarity-burst i {
   position: absolute; width: .3rem; height: .3rem; background: var(--rarity);
   box-shadow: .2rem .2rem 0 color-mix(in srgb, var(--rarity), transparent 55%);
