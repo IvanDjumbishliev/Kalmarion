@@ -1,8 +1,9 @@
 import { createHash, randomInt } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
+import { classifyAccessibility } from './accessibility';
 import { db } from './db';
 import { expeditions } from './expeditions';
-import { selectQuestions } from './question-selection';
+import { GENERAL_GAMEPLAY_OPTIONS, selectQuestions } from './question-selection';
 import { matchAnswer, ROUND_COUNT, ROUND_DURATION, utcDay, type Points } from './scoring';
 
 const ROUND_READING_DURATION = 3_000;
@@ -101,7 +102,7 @@ export async function dailyQuestions(day: string) {
   const bank = await latestQuestions();
   const rank = (id: string) => createHash('sha256').update(day + id).digest('hex');
   bank.sort((a, b) => rank(a.questionId).localeCompare(rank(b.questionId)));
-  const selected = selectQuestions(bank, new Map(), ROUND_COUNT, () => 0);
+  const selected = selectQuestions(bank, new Map(), ROUND_COUNT, () => 0, GENERAL_GAMEPLAY_OPTIONS);
   if (selected.length !== ROUND_COUNT) throw new DiveError('The daily question bank is unavailable.', 503);
   const daily = await db.daily.upsert({
     where: { day }, update: {},
@@ -125,8 +126,11 @@ async function latestQuestions(filter?: Prisma.QuestionWhereInput) {
       select: { id: true, questionId: true, prompt: true, _count: { select: { answers: true } } },
     } },
   });
-  return questions.flatMap(({ category, subcategory, difficulty, versions }) => versions.map((version) => ({
+  return questions.flatMap(({ category, subcategory, difficulty, accessibility, versions }) => versions.map((version) => ({
     id: version.id, questionId: version.questionId, category, subcategory, difficulty,
+    accessibility: classifyAccessibility({
+      id: version.questionId, category, subcategory, difficulty, accessibility, prompt: version.prompt,
+    }),
     prompt: version.prompt, answerPoolSize: version._count.answers,
   })));
 }
@@ -161,7 +165,8 @@ export async function startDive(player: string, mode: Mode, pack?: string, date?
     const blocked = new Set(reserved.map(({ questionId }) => questionId));
     versions = selectQuestions(bank.filter(({ questionId }) => !blocked.has(questionId)),
       new Map(recent.map(({ questionId, exposed }) => [questionId, exposed.getTime()])),
-      ROUND_COUNT, () => randomInt(2 ** 31)).map(({ id }) => id);
+      ROUND_COUNT, () => randomInt(2 ** 31),
+      mode === 'endless' ? GENERAL_GAMEPLAY_OPTIONS : undefined).map(({ id }) => id);
     if (versions.length !== ROUND_COUNT) throw new DiveError('This expedition needs more published questions.', 409);
   }
   const dive = await db.$transaction(async (tx) => {

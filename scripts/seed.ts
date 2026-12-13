@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { classifyAccessibility } from '../src/lib/accessibility';
 import { expandedCatalog } from './catalog';
 import sportsNameCorrections from './catalog/sports-name-corrections.json';
 import { starterCatalog } from './catalog/starter';
@@ -14,8 +15,8 @@ async function seed() {
   if (problems.length) throw new Error(problems.join('\n'));
 
   const existing = new Map((await db.question.findMany({
-    select: { id: true, versions: { orderBy: { revision: 'desc' }, take: 1, select: { revision: true } } },
-  })).map((question) => [question.id, question.versions[0]?.revision]));
+    select: { id: true, accessibility: true, versions: { orderBy: { revision: 'desc' }, take: 1, select: { revision: true } } },
+  })).map((question) => [question.id, { revision: question.versions[0]?.revision, accessibility: question.accessibility }]));
   const revised = new Set([
     ...starterCatalog.map(({ id }) => id), 'dex-gen-1', 'dex-type-poison',
     'dex-ability-poison-point', 'dex-ability-rivalry',
@@ -24,8 +25,13 @@ async function seed() {
   ]);
   for (const item of bank) {
     const { id, prompt, sources, answers, ...metadata } = item;
-    const revision = existing.get(id);
+    const accessibility = classifyAccessibility(item);
+    const current = existing.get(id);
+    const revision = current?.revision;
     const currentRevision = revised.has(id) ? 2 : 1;
+    if (current && current.accessibility !== accessibility) {
+      await db.question.update({ where: { id }, data: { accessibility } });
+    }
     if (revision !== undefined && revision >= currentRevision) continue;
     const versioned = {
       revision: currentRevision,
@@ -43,7 +49,7 @@ async function seed() {
     } else {
       await db.question.upsert({
         where: { id }, update: {},
-        create: { id, ...metadata, versions: { create: versioned } },
+        create: { id, ...metadata, accessibility, versions: { create: versioned } },
       });
     }
   }

@@ -15,14 +15,15 @@ model Player {
 }
 
 model Question {
-  id          String            @id
-  category    String
-  subcategory String
-  difficulty  String
-  published   Boolean           @default(true)
-  createdAt   DateTime          @default(now())
-  updatedAt   DateTime          @updatedAt
-  versions    QuestionVersion[]
+  id            String            @id
+  category      String
+  subcategory   String
+  difficulty    String
+  accessibility String            @default("moderate")
+  published     Boolean           @default(true)
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+  versions      QuestionVersion[]
 
   @@index([published, category])
 }

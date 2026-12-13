@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { selectQuestions } from '../src/lib/question-selection';
+import { GENERAL_GAMEPLAY_OPTIONS, selectQuestions, type Candidate } from '../src/lib/question-selection';
 
 const candidates = Array.from({ length: 28 }, (_, i) => ({
   id: String(i), questionId: String(i), category: String(i % 7), subcategory: String(i % 7),
@@ -65,4 +65,47 @@ it('keeps selection deterministic when its tie-breaker is deterministic', () => 
   const first = selectQuestions(candidates, new Map(), 7, () => 0);
   const second = selectQuestions(candidates, new Map(), 7, () => 0);
   expect(second.map(({ questionId }) => questionId)).toEqual(first.map(({ questionId }) => questionId));
+});
+
+it('targets 4 broad, 2 moderate, and at most 1 specialist question in general gameplay', () => {
+  const pool: Candidate[] = [
+    ...Array.from({ length: 6 }, (_, i) => ({
+      id: `b${i}`, questionId: `b${i}`, category: `CatB${i}`, subcategory: `SubB${i}`,
+      accessibility: 'broad' as const, answerPoolSize: 30,
+    })),
+    ...Array.from({ length: 4 }, (_, i) => ({
+      id: `m${i}`, questionId: `m${i}`, category: `CatM${i}`, subcategory: `SubM${i}`,
+      accessibility: 'moderate' as const, answerPoolSize: 25,
+    })),
+    ...Array.from({ length: 4 }, (_, i) => ({
+      id: `s${i}`, questionId: `s${i}`, category: `CatS${i}`, subcategory: `SubS${i}`,
+      accessibility: 'specialist' as const, answerPoolSize: 40,
+    })),
+  ];
+  const picked = selectQuestions(pool, new Map(), 7, () => 0, GENERAL_GAMEPLAY_OPTIONS);
+  expect(picked.filter((item) => item.accessibility === 'broad')).toHaveLength(4);
+  expect(picked.filter((item) => item.accessibility === 'moderate')).toHaveLength(2);
+  expect(picked.filter((item) => item.accessibility === 'specialist')).toHaveLength(1);
+});
+
+it('falls back gracefully to moderate and broad when pools cannot satisfy the full quota', () => {
+  const pool: Candidate[] = [
+    ...Array.from({ length: 2 }, (_, i) => ({
+      id: `b${i}`, questionId: `b${i}`, category: `CatB${i}`, subcategory: `SubB${i}`,
+      accessibility: 'broad' as const, answerPoolSize: 30,
+    })),
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: `m${i}`, questionId: `m${i}`, category: `CatM${i}`, subcategory: `SubM${i}`,
+      accessibility: 'moderate' as const, answerPoolSize: 25,
+    })),
+    ...Array.from({ length: 5 }, (_, i) => ({
+      id: `s${i}`, questionId: `s${i}`, category: `CatS${i}`, subcategory: `SubS${i}`,
+      accessibility: 'specialist' as const, answerPoolSize: 40,
+    })),
+  ];
+  const picked = selectQuestions(pool, new Map(), 7, () => 0, GENERAL_GAMEPLAY_OPTIONS);
+  expect(picked).toHaveLength(7);
+  expect(picked.filter((item) => item.accessibility === 'broad')).toHaveLength(2);
+  expect(picked.filter((item) => item.accessibility === 'moderate')).toHaveLength(4);
+  expect(picked.filter((item) => item.accessibility === 'specialist')).toHaveLength(1);
 });

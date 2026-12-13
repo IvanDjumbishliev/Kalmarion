@@ -1,4 +1,5 @@
 import { PrismaClient } from '@prisma/client';
+import { isAccessibility } from '../src/lib/accessibility';
 import { expandedCatalog, type CatalogQuestion } from './catalog';
 import { starterCatalog } from './catalog/starter';
 import { validateCatalog } from './catalog/validate';
@@ -11,14 +12,19 @@ async function verify() {
     where: { published: true, id: { in: expected.map(({ id }) => id) } },
     include: { versions: { orderBy: { revision: 'desc' }, take: 1, include: { answers: { include: { aliases: true } } } } },
   });
-  const live: CatalogQuestion[] = published.flatMap(({ id, category, subcategory, difficulty, versions }) =>
+  const live: CatalogQuestion[] = published.flatMap(({ id, category, subcategory, difficulty, accessibility, versions }) =>
     versions.map(({ prompt, sources, answers }) => ({
-      id, category, subcategory, difficulty, prompt, sources,
+      id, category, subcategory, difficulty,
+      accessibility: isAccessibility(accessibility) ? accessibility : undefined,
+      prompt, sources,
       answers: answers.sort((a, b) => a.points - b.points).map(({ canonical, points, aliases }) => ({
         canonical, points, aliases: aliases.map(({ normalized, precise }) => precise ?? normalized),
       })),
     })));
   const problems = validateCatalog(live, 2);
+  for (const question of published) {
+    if (!isAccessibility(question.accessibility)) problems.push(`${question.id}: invalid accessibility ${question.accessibility}`);
+  }
   if (live.length !== expected.length) problems.push(`Expected ${expected.length} published seed entries, got ${live.length}.`);
   for (const [name, where] of Object.entries(expeditions)) {
     const count = await db.question.count({ where: { ...where, published: true, versions: { some: {} } } });

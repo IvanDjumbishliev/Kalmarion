@@ -1,3 +1,4 @@
+import { isAccessibility } from '../../src/lib/accessibility';
 import { normalize, normalizeAnswer, TIERS } from '../../src/lib/scoring';
 import { type CatalogQuestion } from './index';
 
@@ -12,6 +13,7 @@ export function validateCatalog(catalog: CatalogQuestion[], version: 1 | 2 = 1) 
     if (!prompt || prompts.has(prompt)) fail('missing or duplicate prompt');
     if (!/^[a-z0-9][a-z0-9-]*$/.test(question.id) || ids.has(question.id)) fail('invalid or duplicate ID');
     if ((!question.category || !question.subcategory) || !['easy', 'mixed', 'hard'].includes(question.difficulty)) fail('invalid classification');
+    if (question.accessibility !== undefined && !isAccessibility(question.accessibility)) fail('invalid accessibility level');
     ids.add(question.id);
     prompts.add(prompt);
     if (!question.sources.length || question.sources.some((source) => {
