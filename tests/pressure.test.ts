@@ -40,6 +40,9 @@ describe('Pressure Party answer acceptance', () => {
       { canonical: 'Track', normalized: 'track', aliases: [{ normalized: 'acdc', precise: 'ac/dc' }] },
     ]))).toBe(true);
     expect(canPassPressureAnswer(matchAnswer('Itlay', answers))).toBe(false);
+    const singlePlayerStyleCorrection = matchAnswer('Itlay', answers, { autoCorrect: true });
+    expect(singlePlayerStyleCorrection.type).toBe('corrected');
+    expect(canPassPressureAnswer(singlePlayerStyleCorrection)).toBe(false);
     expect(canPassPressureAnswer(matchAnswer('Chnia', answers))).toBe(false);
     expect(canPassPressureAnswer(matchAnswer('Not a place', answers))).toBe(false);
   });

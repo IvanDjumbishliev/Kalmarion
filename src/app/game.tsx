@@ -483,7 +483,7 @@ export function Game() {
     ? Math.max(0, Math.min(1, (travelDepth - sequence.from) / (sequence.to - sequence.from))) : 0;
   const narration = sequence?.round;
   const rarity = latest && rarityFor(latest.points, latest.scoringVersion);
-  const travelLabel = narration?.submitted || (narration?.expired ? 'Time expired' : 'No answer');
+  const travelLabel = narration?.canonical || narration?.submitted || (narration?.expired ? 'Time expired' : 'No answer');
   const skin = descending ? '#9cd9cb' : rarity?.color ?? '#8ee2c1';
   const phase = descending ? 'descending' : busy ? 'submitting'
     : round ? answering ? 'answering' : 'reading' : game?.completed ? 'report' : 'reveal';
@@ -676,7 +676,8 @@ export function Game() {
               {latest.points > 0 && <p className="earned-depth">+{metres.format(latest.points * metresPerPoint)} m</p>}
               <p>{latest.submitted ? `You answered ${latest.submitted}.` : latest.rejectedSubmission
                 ? `Your unrecognized answer was ${latest.rejectedSubmission}.` : 'No answer submitted.'}</p>
-              {latest.canonical && <p>Accepted as <strong>{latest.canonical}</strong></p>}
+              {latest.correction ? <p className="answer-correction" role="status">Corrected {latest.correction.from} → {latest.correction.to}</p>
+                : latest.canonical && latest.canonical !== latest.submitted && <p>Accepted as <strong>{latest.canonical}</strong></p>}
               {latest.fact && <p>{latest.fact}</p>}
               <p>Other answers: {latest.examples.join(', ')}</p>
               <p>Uncharted: <strong>{latest.uncharted}</strong></p>

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import questions from '../scripts/catalog/accessible-supplement.json';
 import rarity from '../scripts/catalog/accessible-supplement-rarity.json';
 import { currentAward } from '../scripts/catalog/scoring-edition';
-import { expandedCatalog } from '../scripts/catalog';
+import { expandedCatalog, type CatalogQuestion } from '../scripts/catalog';
 import { starterCatalog } from '../scripts/catalog/starter';
 import { validateCatalog } from '../scripts/catalog/validate';
 
@@ -18,7 +18,7 @@ describe('accessible question supplement', () => {
       expect(question.answers.length, question.id).toBeGreaterThanOrEqual(10);
       expect(question.sources.every((source) => source.startsWith('https://')), question.id).toBe(true);
       expect(question.answers.filter(({ points }) => points === 100), question.id).toHaveLength(1);
-      expect(validateCatalog([question]), question.id).toEqual([]);
+      expect(validateCatalog([question as CatalogQuestion]), question.id).toEqual([]);
     }
   });
 

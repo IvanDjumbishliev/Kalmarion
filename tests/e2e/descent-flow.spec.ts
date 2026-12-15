@@ -1,6 +1,18 @@
 import { expect, test } from '@playwright/test';
 import type { DiveView } from '../../src/lib/dives';
 import { db } from '../../src/lib/db';
+import { isKnownEnglishWordOrPhrase } from '../../src/lib/english-word-guard';
+import { matchAnswer } from '../../src/lib/scoring';
+
+function uniqueTypo(answers: { canonical: string; normalized: string; points: number; aliases: { normalized: string; precise: string | null }[] }[]) {
+  for (const answer of answers) {
+    if (!/^[\p{L}]{5,}$/u.test(answer.canonical)) continue;
+    const typo = answer.canonical[0] + answer.canonical;
+    const match = matchAnswer(typo, answers, { autoCorrect: true, isKnownWord: isKnownEnglishWordOrPhrase });
+    if (match.type === 'corrected' && match.answer.canonical === answer.canonical) return { typo, answer };
+  }
+  throw new Error('No safe autocorrect example in this round.');
+}
 
 test('three-second server reading phase precedes the answer timer and survives refresh', async ({ page }) => {
   await page.goto('/');
@@ -52,6 +64,26 @@ test('ocean camera advances smoothly through an answer descent', async ({ page }
 
   await expect(page.getByRole('heading', { name: 'Uncharted +100' })).toBeVisible();
   await expect(page.locator('.depth-instrument strong')).toHaveText('1,000 m');
+});
+
+test('single-player autocorrect scores server-side and descends the canonical answer', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Endless Ocean' }).click();
+  const input = page.getByLabel('Your answer');
+  await expect(input).toBeEnabled();
+  const id = await page.evaluate(() => localStorage.getItem('abyssiq-active'));
+  const dive: DiveView = await (await page.request.post('/api/dive', { data: { action: 'resume', id } })).json();
+  const round = await db.round.findUniqueOrThrow({ where: { id: dive.active!.id },
+    include: { version: { include: { answers: { include: { aliases: true } } } } } });
+  const { typo, answer } = uniqueTypo(round.version.answers);
+
+  await input.fill(typo);
+  await input.press('Enter');
+  await expect(page.getByTestId('descending-answer')).toHaveText(answer.canonical);
+  await expect(page.locator('.answer-correction')).toHaveText(`Corrected ${typo} → ${answer.canonical}`);
+
+  const saved = await db.round.findUniqueOrThrow({ where: { id: round.id } });
+  expect(saved).toMatchObject({ submission: typo, canonical: answer.canonical, points: answer.points });
 });
 
 test('keyboard retries rejected answers, reconnects safely, and continues the dive', async ({ page }) => {

@@ -29,21 +29,23 @@ export function normalize(text: string) {
     .replace(/[^\p{L}\p{N}]/gu, '');
 }
 
-function oneTypoApart(left: string, right: string) {
-  if (Math.abs(left.length - right.length) > 1) return false;
-  let a = 0;
-  let b = 0;
-  let edits = 0;
-  while (a < left.length && b < right.length) {
-    if (left[a] === right[b]) { a++; b++; continue; }
-    if (++edits > 1) return false;
-    if (left.length === right.length) {
-      if (left[a + 1] === right[b] && left[a] === right[b + 1]) { a += 2; b += 2; }
-      else { a++; b++; }
-    } else if (left.length > right.length) a++;
-    else b++;
+function editDistanceAtMostTwo(left: string, right: string): number {
+  if (Math.abs(left.length - right.length) > 2) return 3;
+  const rows = left.length + 1;
+  const cols = right.length + 1;
+  const distance = Array.from({ length: rows }, () => Array<number>(cols).fill(3));
+  for (let i = 0; i < rows; i++) distance[i][0] = Math.min(i, 3);
+  for (let j = 0; j < cols; j++) distance[0][j] = Math.min(j, 3);
+  for (let i = 1; i < rows; i++) {
+    for (let j = Math.max(1, i - 2); j <= Math.min(right.length, i + 2); j++) {
+      const replace = distance[i - 1][j - 1] + Number(left[i - 1] !== right[j - 1]);
+      distance[i][j] = Math.min(distance[i - 1][j] + 1, distance[i][j - 1] + 1, replace, 3);
+      if (i > 1 && j > 1 && left[i - 1] === right[j - 2] && left[i - 2] === right[j - 1]) {
+        distance[i][j] = Math.min(distance[i][j], distance[i - 2][j - 2] + 1);
+      }
+    }
   }
-  return edits + Number(a < left.length || b < right.length) <= 1;
+  return distance[left.length][right.length];
 }
 
 // Keep punctuation that can change the meaning of mathematical or technical answers.
@@ -55,10 +57,18 @@ export function normalizeAnswer(text: string) {
 
 export type MatchOutcome<T> =
   | { type: 'exact' | 'alias'; answer: T }
+  | { type: 'corrected'; answer: T; correctedTo: string }
   | { type: 'spelling_hint' | 'ambiguous' | 'rejected' };
 
+export type MatchOptions = {
+  /** Enabled only for authoritative single-player submissions. */
+  autoCorrect?: boolean;
+  /** Protect valid words from being silently changed into another answer. */
+  isKnownWord?: (value: string) => boolean;
+};
+
 export function matchAnswer<T extends { normalized: string; canonical?: string; aliases: { normalized: string; precise?: string | null }[] }>(
-  submission: string, answers: T[],
+  submission: string, answers: T[], options: MatchOptions = {},
 ) : MatchOutcome<T> {
   const name = normalize(submission);
   if (!name) return { type: 'rejected' };
@@ -91,18 +101,39 @@ export function matchAnswer<T extends { normalized: string; canonical?: string; 
   if (preciseAliases.length === 1) return { type: 'alias', answer: preciseAliases[0] };
   if (preciseAliases.length > 1) return { type: 'ambiguous' };
 
-  // Fuzzy matching is only a hint. Never attempt it for numeric or punctuation-sensitive input.
+  // Never fuzzy-match numeric or punctuation-sensitive input.
   if (/\p{N}/u.test(submission) || /[^\p{L}\s]/u.test(submission) || name.length < 4) return { type: 'rejected' };
-  const typoMatches = answers.filter((answer) => [
-    ...(plainCanonical(answer.canonical) ? [normalize(answer.canonical!)] : []),
-    ...answer.aliases.filter((alias) => /^[\p{L}\s]+$/u.test(alias.precise ?? alias.normalized))
-      .map((alias) => normalize(alias.precise ?? alias.normalized)),
-  ]
-    .some((candidate) => {
-      if (!/^\p{L}+$/u.test(candidate) || candidate.length < 4) return false;
-      return oneTypoApart(name, candidate);
-    }));
-  return typoMatches.length === 1 ? { type: 'spelling_hint' } : typoMatches.length > 1 ? { type: 'ambiguous' } : { type: 'rejected' };
+  const typoMatches = answers.flatMap((answer) => {
+    const candidates = [
+      ...(plainCanonical(answer.canonical) ? [{ text: answer.canonical!, canonical: true }] : []),
+      ...answer.aliases.filter((alias) => /^[\p{L}\s]+$/u.test(alias.precise ?? alias.normalized))
+        .map((alias) => ({ text: alias.precise ?? alias.normalized, canonical: false })),
+    ].filter(({ text }) => /^\p{L}[\p{L}\s]*$/u.test(text.trim()));
+    return candidates.flatMap((candidate) => {
+      const normalized = normalize(candidate.text);
+      if (normalized.length < 4 || name.length < 4) return [];
+      const distance = editDistanceAtMostTwo(name, normalized);
+      return distance <= 2 ? [{ answer, text: candidate.text, canonical: candidate.canonical, distance }] : [];
+    });
+  });
+  if (!typoMatches.length) return { type: 'rejected' };
+  const bestDistance = Math.min(...typoMatches.map(({ distance }) => distance));
+  const bestMatches = typoMatches.filter(({ distance }) => distance === bestDistance);
+  const matchedAnswers = [...new Set(bestMatches.map(({ answer }) => answer))];
+  if (matchedAnswers.length > 1) return { type: 'ambiguous' };
+  if (matchedAnswers.length !== 1) return { type: 'rejected' };
+
+  const targetAnswer = matchedAnswers[0];
+  const canonicalMatch = bestMatches.find(({ canonical }) => canonical);
+  const correctedTo = canonicalMatch?.text ?? bestMatches[0].text.trim();
+  if (!options.autoCorrect || options.isKnownWord?.(submission.trim())) return { type: 'spelling_hint' };
+  if (bestDistance === 1 && normalize(correctedTo).length >= 5) {
+    return { type: 'corrected', answer: targetAnswer, correctedTo };
+  }
+  if (bestDistance === 2 && normalize(correctedTo).length >= 8 && name.length >= 7) {
+    return { type: 'corrected', answer: targetAnswer, correctedTo };
+  }
+  return { type: 'spelling_hint' };
 }
 
 export function zoneIndex(score: number) {

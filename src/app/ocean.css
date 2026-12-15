@@ -222,6 +222,7 @@ input.answer-rejected { border-color: #f27480; animation: answer-nudge .22s ease
 @keyframes uncharted-reveal { from { opacity: 0; transform: translateY(12px) scale(.88); filter: brightness(2.2); } 68% { transform: translateY(-2px) scale(1.025); } to { opacity: 1; transform: none; filter: none; } }
 @keyframes reveal { from { opacity: .25; transform: translateY(7px); } to { opacity: 1; } }
 .earned-depth { color: var(--rarity); font: 800 1rem var(--type-console); }
+.answer-correction { color: var(--cyan); font-size: .88rem; }
 .report-depth { color: var(--gold); font: 850 clamp(2.4rem, 5vw, 4.7rem)/1.07 var(--type-console); }
 .report-score strong { color: var(--gold); }
 .symbols { margin-block: .8rem; display: flex; flex-wrap: wrap; gap: .28rem; }

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { matchAnswer, normalize, normalizeAnswer, ROUND_COUNT, TIERS, rarityFor, challengeNumber, zoneIndex } from '../src/lib/scoring';
 import { unlockedCharacter } from '../src/lib/characters';
 import { parseQuestionCsv } from '../src/lib/csv';
+import { isKnownEnglishWordOrPhrase } from '../src/lib/english-word-guard';
 
 describe('answer matching', () => {
   const answers = [
@@ -93,6 +94,48 @@ describe('answer matching', () => {
       { canonical: 'Juan', normalized: 'juan', aliases: [] },
     ];
     expect(matchAnswer('Jpan', close)).toEqual({ type: 'ambiguous' });
+  });
+
+  it('auto-corrects clear one-edit typos in single-player while retaining the accepted canonical answer', () => {
+    const options = { autoCorrect: true, isKnownWord: isKnownEnglishWordOrPhrase };
+    for (const [typo, answer] of [
+      ['Itlay', 'Italy'], ['Frnace', 'France'], ['Spagetti', 'Spaghetti'],
+      ['Gitar', 'Guitar'], ['Crocodille', 'Crocodile'], ['Pinguin', 'Penguin'],
+    ]) {
+      expect(matchAnswer(typo, [{ canonical: answer, normalized: normalize(answer), aliases: [] }], options))
+        .toMatchObject({ type: 'corrected', correctedTo: answer, answer: { canonical: answer } });
+    }
+  });
+
+  it('permits a strict two-edit correction for a long misspelling', () => {
+    expect(matchAnswer('Elefant', [{ canonical: 'Elephant', normalized: 'elephant', aliases: [] }], {
+      autoCorrect: true, isKnownWord: isKnownEnglishWordOrPhrase,
+    })).toMatchObject({ type: 'corrected', correctedTo: 'Elephant' });
+  });
+
+  it('corrects legitimate aliases but protects valid words and non-unique answers', () => {
+    const options = { autoCorrect: true, isKnownWord: isKnownEnglishWordOrPhrase };
+    const aliasAnswer = [{ canonical: 'African elephant', normalized: 'africanelephant',
+      aliases: [{ normalized: 'elephant', precise: 'Elephant' }] }];
+    expect(matchAnswer('Elefant', aliasAnswer, options))
+      .toMatchObject({ type: 'corrected', correctedTo: 'Elephant', answer: aliasAnswer[0] });
+    expect(matchAnswer('plane', [{ canonical: 'Planet', normalized: 'planet', aliases: [] }], options))
+      .toEqual({ type: 'spelling_hint' });
+    expect(matchAnswer('Unrelated', [{ canonical: 'Elephant', normalized: 'elephant', aliases: [] }], options))
+      .toEqual({ type: 'rejected' });
+    const ambiguous = [
+      { canonical: 'Japan', normalized: 'japan', aliases: [] },
+      { canonical: 'Juan', normalized: 'juan', aliases: [] },
+    ];
+    expect(matchAnswer('Jpan', ambiguous, options)).toEqual({ type: 'ambiguous' });
+  });
+
+  it('keeps exact aliases ahead of nearby fuzzy canonical answers', () => {
+    const alias = { canonical: 'Canine', normalized: 'canine', aliases: [{ normalized: 'dog' }] };
+    const nearCanonical = { canonical: 'Dogs', normalized: 'dogs', aliases: [] };
+    expect(matchAnswer('Dog', [alias, nearCanonical], {
+      autoCorrect: true, isKnownWord: isKnownEnglishWordOrPhrase,
+    })).toEqual({ type: 'alias', answer: alias });
   });
 });
 

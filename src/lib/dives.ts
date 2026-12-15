@@ -2,6 +2,7 @@ import { createHash, randomInt } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
 import { classifyAccessibility } from './accessibility';
 import { db } from './db';
+import { isKnownEnglishWordOrPhrase } from './english-word-guard';
 import { expeditions } from './expeditions';
 import { GENERAL_GAMEPLAY_OPTIONS, selectQuestions } from './question-selection';
 import { matchAnswer, ROUND_COUNT, ROUND_DURATION, utcDay, type Points } from './scoring';
@@ -57,11 +58,18 @@ export function publicDive(dive: LoadedDive | DiveMetadata, now = Date.now()) {
       const answers: LoadedRound['version']['answers'] = (round.version as LoadedRound['version']).answers ?? [];
       const current = answers.find((answer) => answer.canonical === round.canonical);
       const uncharted = answers.find((answer) => answer.points === 100);
+      const submittedMatch = round.canonical && round.submission
+        ? matchAnswer(round.submission, answers, { autoCorrect: true, isKnownWord: isKnownEnglishWordOrPhrase })
+        : null;
+      const correction = submittedMatch?.type === 'corrected' && submittedMatch.answer.canonical === round.canonical
+        ? { from: round.submission!, to: submittedMatch.correctedTo }
+        : null;
       return {
         id: round.id, number: round.position + 1, prompt: round.version.prompt,
         category: round.version.question.category, submitted: round.submission ?? '',
         rejectedSubmission: round.rejectedSubmission ?? '',
         canonical: round.canonical, points: round.points as Points, scoringVersion: round.version.scoringVersion, expired: round.expired,
+        correction,
         fact: current?.fact ?? null, uncharted: uncharted?.canonical ?? null,
         examples: answers.filter((answer) => answer !== current && answer !== uncharted)
           .sort((a, b) => a.points - b.points).slice(0, 3).map((answer) => answer.canonical),
@@ -275,8 +283,10 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
     const expired = receivedAt >= round.deadline!.getTime();
     if (!expired && command.action !== 'submit' && command.action !== 'skip') return publicDive(dive);
     const submission = expired ? round.draft.trim() : command.action === 'submit' ? command.answer.trim() : '';
-    const matched = !expired && command.action === 'skip' ? null : matchAnswer(submission, round.version.answers);
-    if (!expired && command.action === 'submit' && matched?.type !== 'exact' && matched?.type !== 'alias') {
+    const matched = !expired && command.action === 'skip' ? null : matchAnswer(submission, round.version.answers, {
+      autoCorrect: true, isKnownWord: isKnownEnglishWordOrPhrase,
+    });
+    if (!expired && command.action === 'submit' && matched?.type !== 'exact' && matched?.type !== 'alias' && matched?.type !== 'corrected') {
       // Discard any previously saved rejected draft so timeout cannot award it later.
       const draftVersion = command.draftVersion ?? round.draftVersion + 1;
       await tx.round.update({ where: { id: round.id }, data: {
@@ -285,7 +295,8 @@ export async function updateDive(player: string, command: Action, receivedAt: nu
       Object.assign(round, { draft: '', draftVersion: Math.max(round.draftVersion, draftVersion), rejectedSubmission: submission });
       return { ...publicDive(dive), answerFeedback: matched?.type ?? 'rejected' };
     }
-    const accepted = matched?.type === 'exact' || matched?.type === 'alias' ? matched.answer : null;
+    const accepted = matched?.type === 'exact' || matched?.type === 'alias' || matched?.type === 'corrected'
+      ? matched.answer : null;
     const points = accepted?.points ?? 0;
     const submittedAt = new Date(receivedAt);
     await tx.round.update({ where: { id: round.id }, data: { submission, canonical: accepted?.canonical, points, expired, submittedAt } });
