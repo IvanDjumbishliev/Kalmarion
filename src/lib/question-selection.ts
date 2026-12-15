@@ -24,11 +24,14 @@ export type SelectionOptions = {
   accessibilityQuota?: AccessibilityQuota;
   /** Preferred minimum accepted-answer pool size when choosing among eligible pools. */
   preferredMinPoolSize?: number;
+  /** Accessibility levels that must never enter this selection pool. */
+  excludeAccessibility?: Accessibility[];
 };
 
 export const GENERAL_GAMEPLAY_OPTIONS: SelectionOptions = {
-  accessibilityQuota: { broad: 4, moderate: 2, specialist: 1 },
+  accessibilityQuota: { broad: 5, moderate: 2, specialist: 0 },
   preferredMinPoolSize: 20,
+  excludeAccessibility: ['specialist'],
 };
 
 export function familyOf(item: Candidate) {
@@ -120,7 +123,7 @@ export function selectQuestions<T extends Candidate>(
     seen: exposure.get(item.questionId) ?? 0,
     familySeen: exposureByFamily.get(familyOf(item)) ?? 0,
     tie: random(),
-  }));
+  })).filter((entry) => !options?.excludeAccessibility?.includes(entry.accessibility));
   const selected: T[] = [];
   const categoryUse = new Map<string, number>();
   const subcategoryUse = new Map<string, number>();

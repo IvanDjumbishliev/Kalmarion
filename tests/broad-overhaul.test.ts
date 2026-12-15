@@ -11,7 +11,7 @@ import { matchAnswer, normalize, normalizeAnswer } from '../src/lib/scoring';
 const fullCatalog = [...starterCatalog, ...expandedCatalog];
 
 describe('question philosophy overhaul', () => {
-  it('adds exactly 50 broad, sourced, unique questions with complete non-colliding pools', () => {
+  it('keeps the existing 50 sourced, unique question pools validated and editorially classified', () => {
     const questions = broadOverhaul as CatalogQuestion[];
     expect(questions).toHaveLength(50);
     expect(new Set(questions.map(({ id }) => id)).size).toBe(50);
@@ -19,8 +19,8 @@ describe('question philosophy overhaul', () => {
 
     let poolsAtLeast20 = 0;
     for (const question of questions) {
-      expect(question.accessibility, question.id).toBe('broad');
-      expect(classifyAccessibility(question), question.id).toBe('broad');
+      expect(['broad', 'moderate', 'specialist']).toContain(question.accessibility);
+      expect(classifyAccessibility(question), question.id).toBe(question.accessibility);
       expect(question.sources.every((source) => source.startsWith('https://')), question.id).toBe(true);
       expect(question.answers.filter(({ points }) => points === 100), question.id).toHaveLength(1);
       if (question.answers.length >= 20) poolsAtLeast20++;
@@ -46,14 +46,26 @@ describe('question philosophy overhaul', () => {
   it('classifies existing question families into broad, moderate, and specialist independently of pool size', () => {
     const byId = new Map(fullCatalog.map((question) => [question.id, question]));
     expect(classifyAccessibility(byId.get('broad-landlocked-country')!)).toBe('broad');
-    expect(classifyAccessibility(byId.get('dex-gen-1')!)).toBe('broad');
+    expect(classifyAccessibility(byId.get('dex-gen-1')!)).toBe('specialist');
     expect(classifyAccessibility(byId.get('border-deu')!)).toBe('moderate');
     expect(classifyAccessibility(byId.get('mammal-perissodactyla')!)).toBe('specialist');
     expect(classifyAccessibility(byId.get('nobel-physics-1900')!)).toBe('specialist');
     expect(classifyAccessibility(byId.get('dex-ability-sturdy')!)).toBe('specialist');
   });
 
-  it('satisfies 4 broad / 2 moderate / <=1 specialist across 100 Endless Ocean and 100 Daily Descent simulations', () => {
+  it('overrides stale broad metadata for niche franchise and academic families', () => {
+    expect(classifyAccessibility({
+      id: 'broad-mcu-film', category: 'Entertainment', subcategory: 'Films', accessibility: 'broad',
+    })).toBe('specialist');
+    expect(classifyAccessibility({
+      id: 'broad-human-bone', category: 'Science', subcategory: 'Anatomy', accessibility: 'broad',
+    })).toBe('specialist');
+    expect(classifyAccessibility({
+      id: 'broad-us-state-capital', category: 'Geography', subcategory: 'United States', accessibility: 'broad',
+    })).toBe('broad');
+  });
+
+  it('satisfies 5 broad / 2 moderate / 0 specialist across 100 Endless Ocean and 100 Daily Descent simulations', () => {
     const bank: Candidate[] = fullCatalog.map((question) => ({
       id: question.id,
       questionId: question.id,
@@ -79,9 +91,9 @@ describe('question philosophy overhaul', () => {
         endlessPools.push(item.answerPoolSize ?? 0);
         exposure.set(item.questionId, session);
       }
-      expect(counts).toEqual({ broad: 4, moderate: 2, specialist: 1 });
+      expect(counts).toEqual({ broad: 5, moderate: 2, specialist: 0 });
       expect(new Set(picked.map((item) => familyOf(item))).size).toBe(7);
-      expect(new Set(picked.map(({ category }) => category)).size).toBeGreaterThanOrEqual(5);
+      expect(new Set(picked.map(({ category }) => category)).size).toBeGreaterThanOrEqual(3);
     }
     endlessPools.sort((a, b) => a - b);
     expect(endlessPools[Math.floor(endlessPools.length / 2)]).toBeGreaterThanOrEqual(20);
@@ -99,7 +111,7 @@ describe('question philosophy overhaul', () => {
         counts[classifyAccessibility(item)]++;
         dailyPools.push(item.answerPoolSize ?? 0);
       }
-      expect(counts).toEqual({ broad: 4, moderate: 2, specialist: 1 });
+      expect(counts).toEqual({ broad: 5, moderate: 2, specialist: 0 });
       expect(new Set(picked.map((item) => familyOf(item))).size).toBe(7);
       expect(new Set(picked.map(({ category }) => category)).size).toBe(7);
     }

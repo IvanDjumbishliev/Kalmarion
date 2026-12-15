@@ -9,6 +9,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 
+# Keep narrow list and franchise prompts out of general selection while retaining
+# the records and answer pools for their themed Expeditions.
+ACCESSIBILITY_OVERRIDES = {
+    **{qid: "specialist" for qid in (
+        "broad-element-pre-1800", "broad-human-bone", "broad-si-unit", "broad-geological-time",
+        "broad-vitamin-mineral", "broad-cat-breed", "broad-akc-working-dog",
+        "broad-pokemon-starts-m", "broad-pokemon-starts-s", "broad-mario-kart-8-racer",
+        "broad-smash-ultimate-fighter", "broad-winter-olympic-sport", "broad-musical-tempo",
+        "broad-musical-key", "broad-art-movement", "broad-tarot-major-arcana",
+        "broad-oscar-animated-feature", "broad-disney-animated-classic", "broad-mcu-film",
+        "broad-james-bond-film", "broad-http-status-code", "broad-legacy-gtld", "broad-bible-book",
+    )},
+    **{qid: "moderate" for qid in (
+        "broad-element-ium", "broad-wild-cat", "broad-canid-species", "broad-crocodilian",
+        "broad-oceanic-dolphin", "broad-minecraft-mob", "broad-summer-olympic-sport",
+        "broad-nba-team", "broad-nfl-team", "broad-programming-language",
+        "broad-string-instrument", "broad-monopoly-property", "broad-us-president",
+        "broad-european-language",
+    )},
+}
+
 
 def norm(text: str) -> str:
     s = text.lower().replace("♀", " female").replace("♂", " male")
@@ -805,6 +826,8 @@ QUESTIONS.extend([
 
 def main() -> None:
     assert len(QUESTIONS) == 50, f"Expected 50 questions, got {len(QUESTIONS)}"
+    for question in QUESTIONS:
+        question["accessibility"] = ACCESSIBILITY_OVERRIDES.get(question["id"], "broad")
     out = ROOT / "broad-overhaul.json"
     out.write_text(json.dumps(QUESTIONS, indent=2, ensure_ascii=False) + "\n")
     total_answers = sum(len(q["answers"]) for q in QUESTIONS)

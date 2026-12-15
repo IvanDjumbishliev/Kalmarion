@@ -116,7 +116,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "broad"
   },
   {
     "id": "language-eu-official",
@@ -294,7 +295,8 @@
         ],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "geo-us-canada-border",
@@ -397,7 +399,8 @@
         ],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "broad"
   },
   {
     "id": "tech-android-dessert",
@@ -481,7 +484,8 @@
         ],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "tech-macos-california",
@@ -558,7 +562,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "tech-space-telescope",
@@ -653,7 +658,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "games-nintendo-system",
@@ -761,7 +767,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "games-zelda-title",
@@ -894,7 +901,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "games-smash-64-roster",
@@ -968,7 +976,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "food-pasta-shape",
@@ -1069,7 +1078,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "food-sushi-form",
@@ -1161,7 +1171,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "food-culinary-herb",
@@ -1253,7 +1264,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "language-nato",
@@ -1399,7 +1411,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "language-greek-letter",
@@ -1541,7 +1554,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "lit-shakespeare-play",
@@ -1742,7 +1756,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "lit-oz-books",
@@ -1824,7 +1839,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "lit-dickens-novel",
@@ -1911,7 +1927,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "astro-iau-constellation",
@@ -2363,7 +2380,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "astro-saturn-moon",
@@ -2435,7 +2453,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "chem-scientist-eponym",
@@ -2539,7 +2558,8 @@
         ],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "chem-gas-room-temp",
@@ -2606,7 +2626,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "music-brass",
@@ -2670,7 +2691,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "music-percussion",
@@ -2767,7 +2789,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "music-woodwind",
@@ -2834,7 +2857,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "moderate"
   },
   {
     "id": "myth-olympian",
@@ -2923,7 +2947,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "myth-norse-deity",
@@ -3019,7 +3044,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "animal-penguin",
@@ -3123,7 +3149,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "animal-seal",
@@ -3229,7 +3256,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "pop-pixar-film",
@@ -3398,7 +3426,8 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   },
   {
     "id": "pop-ghibli-film",
@@ -3541,6 +3570,7 @@
         "aliases": [],
         "points": 100
       }
-    ]
+    ],
+    "accessibility": "specialist"
   }
 ]

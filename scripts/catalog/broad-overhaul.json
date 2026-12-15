@@ -2322,7 +2322,7 @@
     "category": "Chemistry",
     "subcategory": "Elements",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://iupac.org/what-we-do/periodic-table-of-elements/"
     ],
@@ -2739,7 +2739,7 @@
     "category": "Chemistry",
     "subcategory": "Elements",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.rsc.org/periodic-table/history"
     ],
@@ -2914,7 +2914,7 @@
     "category": "Science",
     "subcategory": "Human anatomy",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.ncbi.nlm.nih.gov/books/NBK537199/"
     ],
@@ -3262,7 +3262,7 @@
     "category": "Science",
     "subcategory": "Physics",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.bipm.org/en/measurement-units"
     ],
@@ -3424,7 +3424,7 @@
     "category": "Science",
     "subcategory": "Earth science",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://stratigraphy.org/chart"
     ],
@@ -3572,7 +3572,7 @@
     "category": "Science",
     "subcategory": "Nutrition",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://ods.od.nih.gov/factsheets/list-VitaminsMinerals/"
     ],
@@ -3739,7 +3739,7 @@
     "category": "Animals",
     "subcategory": "Mammals",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.catsg.org/index.php?id=31"
     ],
@@ -3956,7 +3956,7 @@
     "category": "Animals",
     "subcategory": "Domestic animals",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://cfa.org/breeds/",
       "https://tica.org/breeds/browse-all-breeds"
@@ -4210,7 +4210,7 @@
     "category": "Animals",
     "subcategory": "Mammals",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.canids.org/specieslist/"
     ],
@@ -4409,7 +4409,7 @@
     "category": "Animals",
     "subcategory": "Reptiles",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.iucncsg.org/pages/Crocodilian-Species.html"
     ],
@@ -4557,7 +4557,7 @@
     "category": "Animals",
     "subcategory": "Marine life",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://marinemammalscience.org/science-and-publications/list-marine-mammal-species-subspecies/"
     ],
@@ -4761,7 +4761,7 @@
     "category": "Animals",
     "subcategory": "Domestic animals",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.akc.org/dog-breeds/groups/working/"
     ],
@@ -4929,7 +4929,7 @@
     "category": "Games",
     "subcategory": "Pokémon",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://pokeapi.co/api/v2/pokemon-species"
     ],
@@ -5341,7 +5341,7 @@
     "category": "Games",
     "subcategory": "Pokémon",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://pokeapi.co/api/v2/pokemon-species"
     ],
@@ -6029,7 +6029,7 @@
     "category": "Video games",
     "subcategory": "Minecraft",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://minecraft.wiki/w/Mob"
     ],
@@ -6452,7 +6452,7 @@
     "category": "Video games",
     "subcategory": "Nintendo",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://mariokart8.nintendo.com/"
     ],
@@ -6710,7 +6710,7 @@
     "category": "Video games",
     "subcategory": "Fighting games",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.smashbros.com/en_US/fighter/"
     ],
@@ -7178,7 +7178,7 @@
     "category": "Sports",
     "subcategory": "Olympics",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://olympics.com/en/paris-2024/sports"
     ],
@@ -7365,7 +7365,7 @@
     "category": "Sports",
     "subcategory": "Olympics",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://olympics.com/en/olympic-games/milano-cortina-2026"
     ],
@@ -7458,7 +7458,7 @@
     "category": "Sports",
     "subcategory": "Basketball",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.nba.com/teams"
     ],
@@ -7687,7 +7687,7 @@
     "category": "Sports",
     "subcategory": "American football",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.nfl.com/teams/"
     ],
@@ -8549,7 +8549,7 @@
     "category": "Technology",
     "subcategory": "Programming",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.tiobe.com/tiobe-index/"
     ],
@@ -8934,7 +8934,7 @@
     "category": "Technology",
     "subcategory": "Web standards",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.iana.org/assignments/http-status-codes/http-status-codes.xhtml"
     ],
@@ -9383,7 +9383,7 @@
     "category": "Technology",
     "subcategory": "Internet",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.iana.org/domains/root/db"
     ],
@@ -9776,7 +9776,7 @@
     "category": "Music",
     "subcategory": "Instruments",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.britannica.com/art/stringed-instrument"
     ],
@@ -9989,7 +9989,7 @@
     "category": "Music",
     "subcategory": "Music theory",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.britannica.com/art/tempo-music"
     ],
@@ -10182,7 +10182,7 @@
     "category": "Music",
     "subcategory": "Music theory",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.britannica.com/art/key-signature"
     ],
@@ -10377,7 +10377,7 @@
     "category": "Art",
     "subcategory": "Art history",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.tate.org.uk/art/art-terms"
     ],
@@ -10550,7 +10550,7 @@
     "category": "General knowledge",
     "subcategory": "Tarot",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.britannica.com/topic/tarot"
     ],
@@ -10717,7 +10717,7 @@
     "category": "Movies",
     "subcategory": "Animation",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.oscars.org/oscars/ceremonies"
     ],
@@ -10852,7 +10852,7 @@
     "category": "Movies",
     "subcategory": "Animation",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://disneyanimation.com/films/"
     ],
@@ -11184,7 +11184,7 @@
     "category": "Movies",
     "subcategory": "Superheroes",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.marvel.com/movies"
     ],
@@ -11367,7 +11367,7 @@
     "category": "Movies",
     "subcategory": "Action",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.007.com/the-films/"
     ],
@@ -11505,7 +11505,7 @@
     "category": "Games",
     "subcategory": "Board games",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.hasbro.com/common/instruct/monins.pdf"
     ],
@@ -11658,7 +11658,7 @@
     "category": "History",
     "subcategory": "United States",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://www.whitehouse.gov/about-the-white-house/presidents/"
     ],
@@ -12306,7 +12306,7 @@
     "category": "Languages",
     "subcategory": "European languages",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "moderate",
     "sources": [
       "https://european-union.europa.eu/principles-countries-history/languages_en",
       "https://www.coe.int/en/web/portal/46-members-states"
@@ -12530,7 +12530,7 @@
     "category": "Literature",
     "subcategory": "Religious texts",
     "difficulty": "easy",
-    "accessibility": "broad",
+    "accessibility": "specialist",
     "sources": [
       "https://www.britannica.com/topic/biblical-literature"
     ],

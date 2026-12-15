@@ -67,7 +67,7 @@ it('keeps selection deterministic when its tie-breaker is deterministic', () => 
   expect(second.map(({ questionId }) => questionId)).toEqual(first.map(({ questionId }) => questionId));
 });
 
-it('targets 4 broad, 2 moderate, and at most 1 specialist question in general gameplay', () => {
+it('targets 5 broad and 2 moderate questions and excludes specialists from general gameplay', () => {
   const pool: Candidate[] = [
     ...Array.from({ length: 6 }, (_, i) => ({
       id: `b${i}`, questionId: `b${i}`, category: `CatB${i}`, subcategory: `SubB${i}`,
@@ -83,12 +83,12 @@ it('targets 4 broad, 2 moderate, and at most 1 specialist question in general ga
     })),
   ];
   const picked = selectQuestions(pool, new Map(), 7, () => 0, GENERAL_GAMEPLAY_OPTIONS);
-  expect(picked.filter((item) => item.accessibility === 'broad')).toHaveLength(4);
+  expect(picked.filter((item) => item.accessibility === 'broad')).toHaveLength(5);
   expect(picked.filter((item) => item.accessibility === 'moderate')).toHaveLength(2);
-  expect(picked.filter((item) => item.accessibility === 'specialist')).toHaveLength(1);
+  expect(picked.filter((item) => item.accessibility === 'specialist')).toHaveLength(0);
 });
 
-it('falls back gracefully to moderate and broad when pools cannot satisfy the full quota', () => {
+it('falls back to the remaining broad and moderate pool without admitting specialists', () => {
   const pool: Candidate[] = [
     ...Array.from({ length: 2 }, (_, i) => ({
       id: `b${i}`, questionId: `b${i}`, category: `CatB${i}`, subcategory: `SubB${i}`,
@@ -106,6 +106,6 @@ it('falls back gracefully to moderate and broad when pools cannot satisfy the fu
   const picked = selectQuestions(pool, new Map(), 7, () => 0, GENERAL_GAMEPLAY_OPTIONS);
   expect(picked).toHaveLength(7);
   expect(picked.filter((item) => item.accessibility === 'broad')).toHaveLength(2);
-  expect(picked.filter((item) => item.accessibility === 'moderate')).toHaveLength(4);
-  expect(picked.filter((item) => item.accessibility === 'specialist')).toHaveLength(1);
+  expect(picked.filter((item) => item.accessibility === 'moderate')).toHaveLength(5);
+  expect(picked.filter((item) => item.accessibility === 'specialist')).toHaveLength(0);
 });
