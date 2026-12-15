@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react';
 import { OceanWorld } from './ocean-world';
 import { PipSprite, TitleMark } from './dive-art';
 import { DiveInstructions, DiveNavigation } from './dive-navigation';
@@ -49,6 +49,45 @@ const modes = { daily: 'Daily Descent', endless: 'Endless Ocean', archive: 'Dive
 const activeKey = 'abyssiq-active';
 const pendingDraftKey = 'abyssiq-pending-draft';
 
+function QuestionText({ prompt }: { prompt: string }) {
+  // Emphasize one constraint without rewriting the prompt or exposing answers.
+  const key = /"[^"]+"|\bletter [A-Za-z]\b|\b[A-Z][a-z]+(?: [A-Z][a-z]+)*(?=[.?!]?$)|\b\d+(?:–\d+)?\b/.exec(prompt);
+  if (!key) return <h1>{prompt}</h1>;
+  const end = key.index + key[0].length;
+  return <h1>{prompt.slice(0, key.index)}<em>{key[0]}</em>{prompt.slice(end)}</h1>;
+}
+
+function AnswerEntry({ field, answer, feedback, busy, seconds, draft, submit, skip }: {
+  field: React.RefObject<HTMLInputElement | null>;
+  answer: string;
+  feedback: string;
+  busy: boolean;
+  seconds: number;
+  draft: (value: string) => void;
+  submit: (event: FormEvent) => void;
+  skip: () => void;
+}) {
+  return <form className="answer-entry" onSubmit={submit}>
+    <div className="answer-slot" data-rejected={!!feedback}>
+      <input ref={field} id="answer" aria-label="Your answer" placeholder="Type your answer…" enterKeyHint="send"
+        autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete="off" value={answer} maxLength={160}
+        readOnly={busy || !seconds} aria-invalid={!!feedback} aria-describedby={feedback ? 'answer-feedback' : undefined}
+        onChange={(event) => draft(event.target.value)} />
+      <button type="submit" aria-label="Submit" disabled={busy || !answer.trim() || !seconds}>
+        <svg aria-hidden="true" width="26" height="22" viewBox="0 0 13 11" fill="currentColor">
+          <path d="M6 0h2v2h2v2h2v3h-2v2H8v2H6V9h2V7H0V4h8V2H6z" />
+        </svg>
+      </button>
+    </div>
+    <div className="entry-footer">
+      <span role="status" id={feedback ? 'answer-feedback' : undefined}>{busy ? 'Checking…' : feedback === 'spelling_hint'
+        ? 'Check your spelling and try again.' : feedback === 'ambiguous'
+          ? 'That answer is ambiguous. Try a more specific answer.' : feedback ? 'Answer not recognized. Try another answer.' : ''}</span>
+      <button type="button" className="skip-action" disabled={busy} onClick={skip}>{seconds ? 'Skip' : 'Check result'}</button>
+    </div>
+  </form>;
+}
+
 export function Game() {
   const [game, setGame] = useState<DiveView | null>(null);
   const [sequence, setSequence] = useState<DiveSequence | null>(null);
@@ -90,6 +129,22 @@ export function Game() {
   const expiredRound = useRef('');
   const clockOffset = useRef(0);
   const field = useRef<HTMLInputElement>(null);
+  const label = useRef<HTMLSpanElement>(null);
+  const entryOrigin = useRef<DOMRect | undefined>(undefined);
+
+  useLayoutEffect(() => {
+    const node = label.current;
+    const origin = entryOrigin.current;
+    if (!descending || !node || !origin || reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = node.getBoundingClientRect();
+    const x = origin.left + origin.width / 2 - box.left - box.width / 2;
+    const y = origin.top + origin.height / 2 - box.top - box.height / 2;
+    const flight = node.animate([
+      { transform: `translate(${x}px, ${y}px)`, color: '#92e4bc' },
+      { transform: 'translate(0, 0)' },
+    ], { duration: 310, easing: 'cubic-bezier(.22,.75,.32,1)' });
+    return () => flight.cancel();
+  }, [descending, reduced]);
   const continueField = useRef<HTMLButtonElement>(null);
   const failedCommand = useRef<object | null>(null);
   const longestSeen = useRef<number | null>(null);
@@ -178,6 +233,7 @@ export function Game() {
     setError('');
     setNotice('');
     try {
+      entryOrigin.current = 'action' in command && command.action === 'submit' ? field.current?.getBoundingClientRect() : undefined;
       const state = await send(command);
       failedCommand.current = null;
       setRecoverable(false);
@@ -525,11 +581,11 @@ export function Game() {
           <span>{currentTitle}</span>
           <strong>{Math.round(visibleDepth / metresPerPoint)} <small>/ 700</small></strong>
         </div>
-        <div className={`dive-play${game.completed && !reviewLast && !round ? ' report-play' : ''}`} style={{ '--rarity': skin } as React.CSSProperties} data-tier={descending ? undefined : latest?.points} data-phase={phase}>
+        <div className={`dive-play${game.completed && !reviewLast && !round ? ' report-play' : ''}`} style={{ '--rarity': skin } as React.CSSProperties} data-question={!!round} data-tier={descending || round ? undefined : latest?.points} data-phase={phase}>
           <div className="dive-companion" data-descent={descending} style={{ '--descent-y': `${travelProgress * 12}px` } as React.CSSProperties}>
             {diver === 'Pip' ? <PipSprite pose={descending ? 'descent' : latest?.points === 100 ? 'celebrate' : 'idle'} />
               : <PixelCreature name={diver} />}
-            {descending && <span className="answer-in-water" data-testid="descending-answer">{travelLabel}</span>}
+            {descending && <span ref={label} className="answer-in-water" data-testid="descending-answer">{travelLabel}</span>}
             {!descending && sequence && sequence.round.points > 0 && <span className="rarity-burst" key={sequence.round.id} aria-hidden="true">
               {Array.from({ length: sequence.round.points >= 85 ? 16 : sequence.round.points >= 30 ? 10 : 5 }, (_, i) =>
                 <i key={i} style={{ '--ray': `${i * 137.5}deg`, '--distance': `${1.7 + (i % 5) * .75}rem`,
@@ -537,9 +593,11 @@ export function Game() {
             </span>}
           </div>
           <section className={`dive-readout${game.completed && !reviewLast && !round ? ' report-readout' : ''}`} aria-busy={busy || descending} aria-live="polite">
-            {descending && <div className="descent-status" role="status"><span>Descent in progress</span></div>}
+            {descending && <div className="descent-status" role="status"><span>{narration?.points ? '✓ Accepted' : 'Descent in progress'}</span></div>}
             {!descending && (round ? <>
               <div className="round-meta"><span data-testid="round-counter" aria-label={`Question ${round.number} of 7`}>{String(round.number).padStart(2, '0')} / 07</span>
+                <span className="round-pips" aria-hidden="true">{Array.from({ length: 7 }, (_, index) =>
+                  <i key={index} data-current={round.number === index + 1} data-past={index + 1 < round.number} />)}</span>
                 <strong data-time={answering && remainingMs <= 3_000 ? 'urgent' : answering && remainingMs <= 7_000 ? 'warning' : 'normal'}>
                   {answering ? `${seconds}s` : `READ ${readingSeconds}`}
                 </strong></div>
@@ -548,23 +606,11 @@ export function Game() {
                 aria-valuemax={answering ? 25_000 : 3_000} aria-valuenow={answering ? remainingMs : readingMs}>
                 <span style={{ transform: `scaleX(${answering ? remainingMs / 25_000 : readingMs / 3_000})` }} />
               </div>
-              <p className="eyebrow">{round.category}</p>
-              <h1>{round.prompt}</h1>
-              {!answering ? <p className="reading-cue" role="status">Read the question. Your 25-second answer window starts next.</p> : <form onSubmit={submit}>
-                <label htmlFor="answer">Your answer</label>
-                <input ref={field} id="answer" enterKeyHint="send" autoCapitalize="none" spellCheck={false} value={answer} maxLength={160} autoComplete="off" disabled={busy || seconds === 0} className={answerFeedback ? 'answer-rejected' : undefined}
-                  aria-invalid={!!answerFeedback}
-                  aria-describedby={answerFeedback ? 'answer-feedback' : undefined}
-                  onFocus={() => { if (window.matchMedia('(pointer: coarse)').matches) window.setTimeout(() => field.current?.scrollIntoView({
-                    block: 'center', behavior: reduced || window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
-                  }), 160); }}
-                  onChange={(event) => draft(event.target.value)} />
-                {answerFeedback && <p id="answer-feedback" className="answer-feedback" role="status">{answerFeedback === 'spelling_hint'
-                  ? 'Check your spelling and try again.' : answerFeedback === 'ambiguous'
-                    ? 'That answer is ambiguous. Try a more specific answer.' : 'Answer not recognized. Try another answer.'}</p>}
-                <div className="buttons">
-                  <button className="primary" disabled={busy || !answer.trim() || !seconds}>Submit</button>
-                  <button type="button" className="skip-action" disabled={busy} onClick={() => {
+              <QuestionText prompt={round.prompt} />
+              {!answering ? <div className="entry-preview" role="status">
+                <span>Get ready<span className="sr-only">. Your 25-second answer window starts next.</span></span>
+              </div> : <AnswerEntry field={field} answer={answer} feedback={answerFeedback} busy={busy} seconds={seconds}
+                draft={draft} submit={submit} skip={() => {
                     if (draftTimer.current) clearTimeout(draftTimer.current);
                     draftTimer.current = null;
                     queuedDraft.current = null;
@@ -572,10 +618,7 @@ export function Game() {
                     localStorage.removeItem(pendingDraftKey);
                     void act(seconds ? { action: 'skip', id: game.id, roundId: round.id }
                       : { action: 'resume', id: game.id });
-                  }}>{seconds ? 'Skip' : 'Check result'}</button>
-                </div>
-              </form>}
-              {busy && <p className="submit-cue" role="status">Checking your answer…</p>}
+                  }} />}
             </> : game.completed && !reviewLast ? <>
               <div className="dive-report">
                 <header className="report-heading">
@@ -674,8 +717,8 @@ export function Game() {
               <h1 className="rarity-reveal">{rarity?.name} <small>+{latest.points}</small></h1>
               {rarity?.name === 'Overthought' && <p>A clever choice that often comes to mind.</p>}
               {latest.points > 0 && <p className="earned-depth">+{metres.format(latest.points * metresPerPoint)} m</p>}
-              <p>{latest.submitted ? `You answered ${latest.submitted}.` : latest.rejectedSubmission
-                ? `Your unrecognized answer was ${latest.rejectedSubmission}.` : 'No answer submitted.'}</p>
+              {!latest.correction && <p>{latest.submitted ? `You answered ${latest.submitted}.` : latest.rejectedSubmission
+                ? `Your unrecognized answer was ${latest.rejectedSubmission}.` : 'No answer submitted.'}</p>}
               {latest.correction ? <p className="answer-correction" role="status">Corrected {latest.correction.from} → {latest.correction.to}</p>
                 : latest.canonical && latest.canonical !== latest.submitted && <p>Accepted as <strong>{latest.canonical}</strong></p>}
               {latest.fact && <p>{latest.fact}</p>}
